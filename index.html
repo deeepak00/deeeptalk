@@ -248,6 +248,17 @@ html,body{
 .iq-btn{border:none;background:transparent;color:var(--muted);font-family:'DM Sans',sans-serif;font-size:11px;font-weight:600;padding:4px 8px;border-radius:6px;cursor:pointer;transition:all .12s;white-space:nowrap}
 .iq-btn.active{background:rgba(108,143,255,.22);color:var(--accent)}
 .iq-btn:hover:not(.active){color:var(--text)}
+.img-retry-bar{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:8px;background:rgba(13,15,20,.65);backdrop-filter:blur(2px)}
+.img-retry-btn{border:1px solid rgba(255,255,255,.35);background:rgba(108,143,255,.9);color:#fff;font-family:'DM Sans',sans-serif;font-size:12px;font-weight:600;padding:6px 12px;border-radius:99px;cursor:pointer}
+.img-cancel-btn{border:1px solid rgba(255,255,255,.3);background:rgba(248,113,113,.85);color:#fff;font-family:'DM Sans',sans-serif;font-size:12px;font-weight:600;padding:6px 10px;border-radius:99px;cursor:pointer}
+.img-bubble img{transition:filter .25s ease,transform .25s ease}
+.img-bubble.is-pending img{filter:blur(5px) brightness(.72);transform:scale(1.04)}
+.img-sending-ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:rgba(13,15,20,.28);pointer-events:none}
+.img-spinner{width:28px;height:28px;border:3px solid rgba(255,255,255,.28);border-top-color:#fff;border-radius:50%;animation:imgspin .75s linear infinite}
+@keyframes imgspin{to{transform:rotate(360deg)}}
+.img-sending-lbl{font-size:11.5px;font-weight:600;color:#fff;background:rgba(13,15,20,.6);padding:3px 10px;border-radius:99px;font-family:'DM Mono',monospace}
+.img-progress-wrap{width:68%;height:4px;border-radius:99px;background:rgba(255,255,255,.22);overflow:hidden}
+.img-progress-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:99px;transition:width .12s linear}
 
 /* ═══════════════════════════════════════
    WHITEBOARD
@@ -790,12 +801,24 @@ svg.lines{position:absolute;top:0;left:0;pointer-events:none;z-index:1}
               <div v-if="m.replyTo.kind==='image'"><img :src="m.replyTo.image" class="reply-quote-img"/></div>
               <div v-else class="reply-quote-text">{{ m.replyTo.message }}</div>
             </div>
-            <div class="img-bubble" @click="openLightbox(m.image)">
+            <div class="img-bubble" :class="{'is-pending': m.pending || m.uploadStatus==='failed'}" @click="(m.pending || m.uploadStatus==='failed') ? null : openLightbox(m.image)">
               <img :src="m.image" loading="lazy"/>
+              <div v-if="m.uploadStatus==='failed'" class="img-retry-bar" @click.stop>
+                <button class="img-retry-btn" @click.stop="retryUpload(m.client_id)">↻ Retry</button>
+                <button class="img-cancel-btn" @click.stop="cancelPendingUpload(m.client_id)">✕</button>
+              </div>
+              <div v-else-if="m.pending" class="img-sending-ov">
+                <div class="img-spinner"></div>
+                <span class="img-sending-lbl">{{ m.uploadStatus==='queued' ? 'Waiting…' : (typeof m.uploadProgress==='number' ? m.uploadProgress + '%' : 'Sending…') }}</span>
+                <div v-if="typeof m.uploadProgress==='number'" class="img-progress-wrap">
+                  <div class="img-progress-fill" :style="{width: m.uploadProgress + '%'}"></div>
+                </div>
+              </div>
               <div class="img-overlay">
                 <span>{{ m.ts }}</span>
                 <template v-if="m.username === username">
-                  <span v-if="m.pending" class="checks" title="Sending…">◷</span>
+                  <span v-if="m.uploadStatus==='failed'" class="checks" style="color:var(--danger);opacity:1" title="Upload failed — tap Retry">!</span>
+                  <span v-else-if="m.pending" class="checks" title="Sending…">◷</span>
                   <span v-else-if="hasOthersRead(m)" class="checks read" :title="'Seen by: ' + getReadersList(m)">✓✓</span>
                   <span v-else class="checks" title="Sent (Delivered to room)">✓✓</span>
                 </template>
@@ -1561,6 +1584,7 @@ createApp({
     const sidebarOpen = ref(false)
     const pendingImage= ref(null)
     const imageQuality= ref('fast') // 'fast' (default 800px) | 'hd' (1920px) | 'original' (HTTP upload)
+    const pendingUploads = new Map() // cid -> { file, name, localPreview, reply, uploadedUrl, status, inFlight }
     const lightboxSrc = ref(null)
     const lbScale     = ref(1)
     const lbX         = ref(0)
@@ -2662,6 +2686,124 @@ createApp({
       return true
     }
 
+    function setUploadMsgStatus(cid, status, progress=undefined){
+      const idx = messages.value.findIndex(m => m.client_id === cid)
+      if(idx >= 0){
+        const cur = messages.value[idx]
+        const next = { ...cur, uploadStatus: status, pending: status !== 'failed' }
+        if(progress !== undefined) next.uploadProgress = progress
+        else if(status === 'queued' || status === 'failed') delete next.uploadProgress
+        messages.value[idx] = next
+      }
+    }
+
+    function runPendingUpload(cid){
+      const entry = pendingUploads.get(cid)
+      if(!entry || entry.inFlight) return
+
+      // Already uploaded to disk while offline? Just emit once connected!
+      if(entry.uploadedUrl){
+        if(socket && socket.connected && !isReconnecting.value){
+          entry.status = 'sending'
+          setUploadMsgStatus(cid, 'sending', 100)
+          socket.emit('send_image', { room: room.value, image: entry.uploadedUrl, replyTo: entry.reply, client_id: cid })
+        } else {
+          entry.status = 'queued'
+          setUploadMsgStatus(cid, 'queued')
+        }
+        return
+      }
+
+      // If offline / reconnecting right now, wait and auto-upload as soon as joined fires
+      if(!socket || !socket.connected || isReconnecting.value || !mySid.value){
+        entry.status = 'queued'
+        setUploadMsgStatus(cid, 'queued')
+        return
+      }
+
+      entry.inFlight = true
+      entry.status = 'uploading'
+      setUploadMsgStatus(cid, 'uploading', 0)
+
+      const fd = new FormData()
+      fd.append('room', room.value)
+      fd.append('sid', mySid.value)
+      fd.append('file', entry.file, entry.name)
+
+      // Use XMLHttpRequest for real 0%-100% upload progress tracking
+      const xhr = new XMLHttpRequest()
+      xhr.open('POST', '/api/upload')
+
+      xhr.upload.onprogress = (ev) => {
+        if(ev.lengthComputable){
+          const pct = Math.max(1, Math.min(99, Math.round((ev.loaded / ev.total) * 100)))
+          setUploadMsgStatus(cid, 'uploading', pct)
+        }
+      }
+
+      xhr.onload = () => {
+        entry.inFlight = false
+        let data = {}
+        try { data = JSON.parse(xhr.responseText || '{}') } catch(e){}
+        if(xhr.status === 403){
+          // Stale SID during reconnect — keep queued so joined auto-retries with fresh SID!
+          entry.status = 'queued'
+          setUploadMsgStatus(cid, 'queued')
+          return
+        }
+        if(xhr.status < 200 || xhr.status >= 300 || !data.url){
+          entry.status = 'failed'
+          setUploadMsgStatus(cid, 'failed')
+          showToast('⚠ ' + (data.error || 'Upload failed — tap Retry'))
+          return
+        }
+        entry.uploadedUrl = data.url
+        if(socket && socket.connected && !isReconnecting.value){
+          entry.status = 'sending'
+          setUploadMsgStatus(cid, 'sending', 100)
+          socket.emit('send_image', { room: room.value, image: data.url, replyTo: entry.reply, client_id: cid })
+        } else {
+          entry.status = 'queued'
+          setUploadMsgStatus(cid, 'queued')
+        }
+      }
+
+      xhr.onerror = () => {
+        entry.inFlight = false
+        if(!socket || !socket.connected || isReconnecting.value || !navigator.onLine){
+          entry.status = 'queued'
+          setUploadMsgStatus(cid, 'queued')
+        } else {
+          entry.status = 'failed'
+          setUploadMsgStatus(cid, 'failed')
+          showToast('⚠ Upload failed — tap Retry')
+        }
+      }
+
+      xhr.send(fd)
+    }
+
+    function retryUpload(cid){
+      runPendingUpload(cid)
+    }
+
+    function cancelPendingUpload(cid){
+      const entry = pendingUploads.get(cid)
+      if(entry?.localPreview && entry.localPreview.startsWith('blob:')) URL.revokeObjectURL(entry.localPreview)
+      pendingUploads.delete(cid)
+      const idx = messages.value.findIndex(m => m.client_id === cid)
+      if(idx >= 0) messages.value.splice(idx, 1)
+    }
+
+    function flushPendingUploads(){
+      for(const cid of pendingUploads.keys()){
+        const entry = pendingUploads.get(cid)
+        if(entry && !entry.inFlight && entry.status !== 'failed'){
+          runPendingUpload(cid)
+        }
+      }
+    }
+
     function maybeEmitReadAll(){
       if(!socket || !username.value || !canSeeChat()) return
       const hasUnread = messages.value.some(m =>
@@ -2762,6 +2904,7 @@ createApp({
           if(showWB.value) redrawAll()
         }
         scrollDown()
+        flushPendingUploads()
         maybeEmitReadAll()
       })
       socket.on('user_joined',(d)=>{ users.value=d.users; messages.value.push({kind:'event',text:`${d.username} joined the room`,ts:d.ts}); scrollDown() })
@@ -2769,6 +2912,7 @@ createApp({
       socket.on('new_msg',(d)=>{
         // Reconcile optimistic message in-place (stable client_id key = zero DOM remount / zero blink)
         if(d.client_id){
+          pendingUploads.delete(d.client_id)
           const optIdx = messages.value.findIndex(m => m.client_id === d.client_id)
           if(optIdx >= 0){
             const prev = messages.value[optIdx]
@@ -2984,6 +3128,10 @@ createApp({
       lightboxSrc.value=null;lbResetZoom();activeInfoMsg.value=null;showGamesHub.value=false;roomScores.value=[];
       const alqOv=document.getElementById('alq-overlay'); if(alqOv) alqOv.style.display='none'
       const tttOv=document.getElementById('ttt-overlay'); if(tttOv) tttOv.style.display='none'
+      for(const entry of pendingUploads.values()){
+        if(entry.localPreview && entry.localPreview.startsWith('blob:')) URL.revokeObjectURL(entry.localPreview)
+      }
+      pendingUploads.clear()
       showWB.value=false;strokes=[];remoteCursors={};deselectImg();stopMinimapLoop();wbImgPanel.value=false
     }
 
@@ -3045,23 +3193,17 @@ createApp({
         replyingTo.value = null
 
         if(quality === 'original' && pImg.file){
-          // Upload raw original via HTTP multipart (no base64 bloat, no Socket.IO buffer cap)
-          const fd = new FormData()
-          fd.append('room', room.value)
-          fd.append('sid', mySid.value)
-          fd.append('file', pImg.file, pImg.name)
-          fetch('/api/upload', { method: 'POST', body: fd })
-            .then(async res => {
-              const data = await res.json().catch(()=>({}))
-              if(!res.ok || !data.url) throw new Error(data.error || 'Upload failed')
-              socket?.emit('send_image',{room:room.value,image:data.url,replyTo:reply,client_id:cid})
-            })
-            .catch(err => {
-              const idx = messages.value.findIndex(m => m.client_id === cid)
-              if(idx >= 0) messages.value.splice(idx, 1)
-              if(localPreview.startsWith('blob:')) URL.revokeObjectURL(localPreview)
-              showToast('⚠ ' + (err.message || 'Image upload failed'))
-            })
+          // Resilient multipart upload: never deletes the bubble on disconnect; auto-resumes on reconnect!
+          pendingUploads.set(cid, {
+            file: pImg.file,
+            name: pImg.name,
+            localPreview,
+            reply,
+            uploadedUrl: null,
+            status: 'queued',
+            inFlight: false,
+          })
+          runPendingUpload(cid)
         } else {
           socket.emit('send_image',{room:room.value,image:localPreview,replyTo:reply,client_id:cid})
           if(pImg.previewUrl && pImg.previewUrl.startsWith('blob:') && pImg.previewUrl !== localPreview){
@@ -3381,7 +3523,7 @@ createApp({
       hasChatMessages,anyRemoteDrawing,isGrouped,formatMessageHtml,onBubbleClick,
       username,room,mySid,myToken,users,messages,typers,
       draft,showEmoji,pickerTab,gifQ,gifResults,gifLoading,gifError,gifChips,openGifTab,selectGifChip,onGifSearchInput,sendGif,emojiQ,eCat,eCats,filteredEmoji,canJoin,canSend,
-      anchor,msgBox,chatInput,fileInput,cameraInput,sidebarOpen,pendingImage,imageQuality,pendingImageLabel,clearPendingImage,lightboxSrc,hasHistory,
+      anchor,msgBox,chatInput,fileInput,cameraInput,sidebarOpen,pendingImage,imageQuality,pendingImageLabel,clearPendingImage,retryUpload,cancelPendingUpload,lightboxSrc,hasHistory,
       replyingTo,quickEmoji,allReactEmoji,reactPickerMsg,reactPickerPos,openReactPicker,
       showWB,wbImgPanel,roomImages,wbCanvas,wbWrap,cursorCanvas,minimapCanvas,
       wbTool,wbColor,wbSize,wbFill,wbPalette,wbDrawers,wbCoordsLabel,hexInput,onHexInput,
