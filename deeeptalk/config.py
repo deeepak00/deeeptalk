@@ -23,6 +23,7 @@ PUBLIC_FILES = {
     "sw.js",
     "icon-192.png",
     "icon-512.png",
+    "icon-512-maskable.png",
     "logo-full.png",
     "logo-icon.png",
 }
