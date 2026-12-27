@@ -23,6 +23,8 @@ PUBLIC_FILES = {
     "sw.js",
     "icon-192.png",
     "icon-512.png",
+    "logo-full.png",
+    "logo-icon.png",
 }
 
 COLORS = [

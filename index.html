@@ -6,6 +6,8 @@
 
 <!-- PWA -->
 <link rel="manifest" href="/manifest.json"/>
+<link rel="icon" type="image/png" href="/logo-icon.png"/>
+<link rel="apple-touch-icon" href="/icon-192.png"/>
 <meta name="theme-color" content="#0d0f14"/>
 
 <!-- iOS PWA -->
@@ -603,9 +605,10 @@ svg.lines{position:absolute;top:0;left:0;pointer-events:none;z-index:1}
 .wb-live-dot{width:7px;height:7px;border-radius:50%;background:var(--online);display:inline-block;margin-left:2px;box-shadow:0 0 6px var(--online);animation:bannerpulse 1.2s infinite}
 .msg-group.grouped{margin-top:3px}
 .msg-group.grouped .msg-meta{display:none}
-.msg-foot{display:none;align-items:center;gap:4px;margin-top:2px;padding:0 4px;font-size:10.5px;color:var(--muted);font-family:'DM Mono',monospace}
-.msg-group.grouped .msg-foot{display:flex}
-.msg-group.own .msg-foot{justify-content:flex-end}
+.bubble-meta{display:inline-flex;align-items:center;gap:3px;float:right;margin:5px 0 -2px 10px;font-size:10px;line-height:1;color:rgba(232,234,240,.48);font-family:'DM Mono',monospace;white-space:nowrap;user-select:none}
+.bubble{display:flow-root}
+.bubble.big-emoji .bubble-meta{float:none;margin:0 0 0 6px;vertical-align:middle}
+.img-overlay{display:flex;align-items:center;justify-content:flex-end;gap:4px}
 .msg-group{animation:msgIn .14s ease-out}
 @keyframes msgIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
 .edited-tag{font-size:10px;color:var(--muted);margin-left:6px;font-style:italic;opacity:.85}
@@ -664,7 +667,7 @@ svg.lines{position:absolute;top:0;left:0;pointer-events:none;z-index:1}
 <!-- JOIN -->
 <div v-if="screen==='join'" class="join-wrap">
   <div class="join-card">
-    <div class="logo"><div class="logo-icon"><img src="/icon-192.png" alt="deeepTalk"/></div><div class="logo-text"><span>deeep</span>Talk</div></div>
+    <div style="display:flex;justify-content:center;margin-bottom:24px"><img src="/logo-full.png" alt="deeepTalk" style="height:112px;width:auto;display:block"/></div>
     <div class="join-title">Join a room</div>
     <div class="join-sub">Chat with anyone, anywhere, anytime.</div>
     <div class="field"><label>Your name</label><input v-model="form.username" placeholder="e.g. Alex" maxlength="24" @keyup.enter="doJoin" autofocus/></div>
@@ -677,7 +680,7 @@ svg.lines{position:absolute;top:0;left:0;pointer-events:none;z-index:1}
 
 <!-- CONNECTING -->
 <div v-if="screen==='connecting'" class="connecting-wrap">
-  <div class="logo"><div class="logo-icon"><img src="/icon-192.png" alt="deeepTalk"/></div><div class="logo-text"><span>deeep</span>Talk</div></div>
+  <img src="/logo-full.png" alt="deeepTalk" style="height:124px;width:auto;display:block"/>
   <div class="conn-text">Connecting to <strong style="color:var(--accent)">#{{ form.room }}</strong>…</div>
   <div class="dots"><span></span><span></span><span></span></div>
   <div v-if="errMsg" class="err-box" style="max-width:340px">⚠ {{ errMsg }}</div>
@@ -712,7 +715,7 @@ svg.lines{position:absolute;top:0;left:0;pointer-events:none;z-index:1}
     </div>
     <div class="topbar">
       <button class="menu-btn" @click.stop="sidebarOpen=!sidebarOpen">☰</button>
-      <img src="/icon-192.png" style="width:28px;height:28px;border-radius:7px;flex-shrink:0"/>
+      <img src="/logo-icon.png" alt="deeepTalk" style="width:30px;height:30px;flex-shrink:0;display:block"/>
       <span class="topbar-title"><span>deeep</span>Talk</span>
       <span class="topbar-room">/ {{ room }}</span>
       <div class="topbar-right">
@@ -749,14 +752,6 @@ svg.lines{position:absolute;top:0;left:0;pointer-events:none;z-index:1}
           <div class="msg-meta">
             <div class="mavatar" :style="{background:m.color}">{{ m.username[0].toUpperCase() }}</div>
             <span class="muser" :style="{color:m.color}">{{ m.username }}<span v-if="m.username===username" style="color:var(--muted);font-weight:400;font-size:11px"> (you)</span></span>
-            <span class="mtime">
-              {{ m.ts }}
-              <span v-if="m.username === username" class="msg-status">
-                <span v-if="m.pending" class="checks" title="Sending…">◷</span>
-                <span v-else-if="hasOthersRead(m)" class="checks read" :title="'Seen by: ' + getReadersList(m)">✓✓</span>
-                <span v-else class="checks" title="Sent (Delivered to room)">✓✓</span>
-              </span>
-            </span>
             <button class="msg-more-btn" @click.stop="toggleMsgActions(m.id)" title="Actions">⋯</button>
           </div>
           <div class="msg-wrap" :class="{'actions-open': activeMsgId===m.id}">
@@ -775,14 +770,15 @@ svg.lines{position:absolute;top:0;left:0;pointer-events:none;z-index:1}
             </div>
             <div class="img-bubble" @click="lightboxSrc=m.image">
               <img :src="m.image"/>
-              <div class="img-overlay">{{ m.ts }}</div>
+              <div class="img-overlay">
+                <span>{{ m.ts }}</span>
+                <template v-if="m.username === username">
+                  <span v-if="m.pending" class="checks" title="Sending…">◷</span>
+                  <span v-else-if="hasOthersRead(m)" class="checks read" :title="'Seen by: ' + getReadersList(m)">✓✓</span>
+                  <span v-else class="checks" title="Sent (Delivered to room)">✓✓</span>
+                </template>
+              </div>
               <button v-if="showWB" class="wb-insert-btn" @click.stop="insertImageToWB(m.image)">🎨 Add to board</button>
-            </div>
-            <div v-if="m.username === username" class="msg-foot">
-              <span>{{ m.ts }}</span>
-              <span v-if="m.pending" class="checks" title="Sending…">◷</span>
-              <span v-else-if="hasOthersRead(m)" class="checks read" :title="'Seen by: ' + getReadersList(m)">✓✓</span>
-              <span v-else class="checks" title="Sent (Delivered to room)">✓✓</span>
             </div>
             <div v-if="m.reactions && Object.keys(m.reactions).length" class="reaction-row">
               <div v-for="(rusers,emoji) in m.reactions" :key="emoji"
@@ -799,14 +795,6 @@ svg.lines{position:absolute;top:0;left:0;pointer-events:none;z-index:1}
           <div class="msg-meta">
             <div class="mavatar" :style="{background:m.color}">{{ m.username[0].toUpperCase() }}</div>
             <span class="muser" :style="{color:m.color}">{{ m.username }}<span v-if="m.username===username" style="color:var(--muted);font-weight:400;font-size:11px"> (you)</span></span>
-            <span class="mtime">
-              {{ m.ts }}
-              <span v-if="m.username === username" class="msg-status">
-                <span v-if="m.pending" class="checks" title="Sending…">◷</span>
-                <span v-else-if="hasOthersRead(m)" class="checks read" :title="'Seen by: ' + getReadersList(m)">✓✓</span>
-                <span v-else class="checks" title="Sent (Delivered to room)">✓✓</span>
-              </span>
-            </span>
             <button class="msg-more-btn" @click.stop="toggleMsgActions(m.id)" title="Actions">⋯</button>
           </div>
           <div class="msg-wrap" :class="{'actions-open': activeMsgId===m.id}">
@@ -824,15 +812,7 @@ svg.lines{position:absolute;top:0;left:0;pointer-events:none;z-index:1}
               <div v-if="m.replyTo.kind==='image'"><img :src="m.replyTo.image" class="reply-quote-img"/></div>
               <div v-else class="reply-quote-text">{{ m.replyTo.message }}</div>
             </div>
-            <div class="bubble" :class="{'big-emoji':isBigEmoji(m.message)}" @click.stop="onBubbleClick($event, m.id)"><span v-html="formatMessageHtml(m.message)"></span><span v-if="m.edited" class="edited-tag">(edited)</span></div>
-            <div class="msg-foot">
-              <span>{{ m.ts }}</span>
-              <span v-if="m.username === username">
-                <span v-if="m.pending" class="checks" title="Sending…">◷</span>
-                <span v-else-if="hasOthersRead(m)" class="checks read" :title="'Seen by: ' + getReadersList(m)">✓✓</span>
-                <span v-else class="checks" title="Sent (Delivered to room)">✓✓</span>
-              </span>
-            </div>
+            <div class="bubble" :class="{'big-emoji':isBigEmoji(m.message)}" @click.stop="onBubbleClick($event, m.id)"><span v-html="formatMessageHtml(m.message)"></span><span v-if="m.edited" class="edited-tag">(edited)</span><span class="bubble-meta"><span>{{ m.ts }}</span><template v-if="m.username === username"><span v-if="m.pending" class="checks" title="Sending…">◷</span><span v-else-if="hasOthersRead(m)" class="checks read" :title="'Seen by: ' + getReadersList(m)">✓✓</span><span v-else class="checks" title="Sent (Delivered to room)">✓✓</span></template></span></div>
             <div v-if="m.reactions && Object.keys(m.reactions).length" class="reaction-row">
               <div v-for="(rusers,emoji) in m.reactions" :key="emoji"
                 class="reaction-chip" :class="{mine:rusers.includes(username)}"
@@ -2000,6 +1980,8 @@ createApp({
         return
       }
       if(screen.value==='chat'){
+        if(lightboxSrc.value){ history.pushState({deeeptalk:'inroom'}, ''); lightboxSrc.value=null; return }
+        if(activeInfoMsg.value){ history.pushState({deeeptalk:'inroom'}, ''); activeInfoMsg.value=null; return }
         const tttOverlay = document.getElementById('ttt-overlay')
         if(tttOverlay && tttOverlay.style.display==='flex'){
           tttOverlay.style.display='none'; return
@@ -2657,7 +2639,9 @@ createApp({
       screen.value='join'; messages.value=[];users.value=[];typers.value=[];draft.value='';errMsg.value='';
       sidebarOpen.value=false;pendingImage.value=null;hasHistory.value=false;replyingTo.value=null;editingMsg.value=null;
       activeMsgId.value=null;reactPickerMsg.value=null;viewScale=1;unreadCount.value=0;isAtBottom.value=true;updateTabTitle();
-      showGamesHub.value=false;roomScores.value=[];
+      lightboxSrc.value=null;activeInfoMsg.value=null;showGamesHub.value=false;roomScores.value=[];
+      const alqOv=document.getElementById('alq-overlay'); if(alqOv) alqOv.style.display='none'
+      const tttOv=document.getElementById('ttt-overlay'); if(tttOv) tttOv.style.display='none'
       showWB.value=false;strokes=[];remoteCursors={};deselectImg();stopMinimapLoop();wbImgPanel.value=false
     }
 
