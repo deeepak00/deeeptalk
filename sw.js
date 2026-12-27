@@ -1,13 +1,23 @@
-const CACHE = 'deeeptalk-v2'
-const OFFLINE_URL = '/offline'
+const CACHE = 'deeeptalk-v4'
 
 // Assets to cache on install
 const PRECACHE = [
   '/',
+  '/manifest.json',
+  '/icon-192.png',
+  '/icon-512.png',
   'https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap',
   'https://cdn.socket.io/4.7.2/socket.io.min.js',
   'https://unpkg.com/vue@3/dist/vue.global.prod.js'
 ]
+
+const STATIC_PATHS = new Set(['/manifest.json', '/icon-192.png', '/icon-512.png'])
+const STATIC_ORIGINS = new Set([
+  'https://fonts.googleapis.com',
+  'https://fonts.gstatic.com',
+  'https://cdn.socket.io',
+  'https://unpkg.com'
+])
 
 self.addEventListener('install', e => {
   e.waitUntil(
@@ -53,12 +63,18 @@ self.addEventListener('fetch', e => {
     return
   }
 
-  // For other requests: cache-first (fonts, scripts)
+  // Only apply cache-first to known static assets and pinned CDN origins
+  const isAllowedStatic =
+    (url.origin === self.location.origin && STATIC_PATHS.has(url.pathname)) ||
+    STATIC_ORIGINS.has(url.origin)
+
+  if (!isAllowedStatic) return
+
   e.respondWith(
     caches.match(e.request).then(cached => {
       if (cached) return cached
       return fetch(e.request).then(res => {
-        if (res.ok) {
+        if (res.ok || res.type === 'opaque') {
           const clone = res.clone()
           caches.open(CACHE).then(c => c.put(e.request, clone))
         }
