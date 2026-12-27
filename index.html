@@ -427,10 +427,12 @@ html,body{
 .wb-user-chip:hover{background:rgba(108,143,255,.15)}
 
 /* Lightbox */
-.lightbox{position:fixed;inset:0;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;z-index:999;padding:20px;cursor:zoom-out}
-.lightbox img{max-width:100%;max-height:90vh;border-radius:10px;object-fit:contain}
-.lightbox-close{position:fixed;top:18px;right:22px;font-size:28px;color:#fff;cursor:pointer;opacity:.7}
-.lightbox-close:hover{opacity:1}
+.lightbox{position:fixed;inset:0;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;z-index:999;padding:20px;overflow:hidden;touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
+.lightbox img{max-width:100%;max-height:90vh;border-radius:10px;object-fit:contain;transform-origin:center center;will-change:transform;-webkit-user-drag:none;user-drag:none}
+.lightbox-bar{position:fixed;top:14px;right:16px;display:flex;align-items:center;gap:6px;z-index:1001}
+.lb-btn{height:36px;min-width:36px;padding:0 10px;border-radius:99px;border:1px solid rgba(255,255,255,.2);background:rgba(15,18,26,.78);backdrop-filter:blur(8px);color:#fff;font-family:'DM Sans',sans-serif;font-size:15px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;text-decoration:none;transition:background .12s,border-color .12s}
+.lb-btn:hover{background:rgba(108,143,255,.32);border-color:var(--accent)}
+.lb-zoom-lbl{font-family:'DM Mono',monospace;font-size:12px;min-width:48px}
 /* Transitions */
 .fade-enter-active,.fade-leave-active{transition:all .15s ease}
 .fade-enter-from,.fade-leave-to{opacity:0;transform:translateY(6px) scale(.97)}
@@ -1079,9 +1081,29 @@ svg.lines{position:absolute;top:0;left:0;pointer-events:none;z-index:1}
 
 <!-- Lightbox -->
 <transition name="lb">
-  <div v-if="lightboxSrc" class="lightbox" @click="closeLightbox">
-    <span class="lightbox-close" @click.stop="closeLightbox">✕</span>
-    <img :src="lightboxSrc" @click.stop/>
+  <div v-if="lightboxSrc" class="lightbox"
+    @click="onLbBackdropClick"
+    @wheel.prevent="onLbWheel"
+    @touchstart="onLbTouchStart"
+    @touchmove.prevent="onLbTouchMove"
+    @touchend="onLbTouchEnd"
+    @touchcancel="onLbTouchEnd"
+    @mousemove="onLbMouseMove"
+    @mouseup="onLbMouseUp"
+    @mouseleave="onLbMouseUp">
+    <div class="lightbox-bar" @click.stop>
+      <button class="lb-btn" @click="lbZoomBy(-0.5)" title="Zoom out">−</button>
+      <button class="lb-btn lb-zoom-lbl" @click="lbResetZoom" title="Reset zoom">{{ Math.round(lbScale * 100) }}%</button>
+      <button class="lb-btn" @click="lbZoomBy(0.5)" title="Zoom in">+</button>
+      <a class="lb-btn" :href="lightboxSrc" download="deeeptalk-photo" title="Download">⬇</a>
+      <button class="lb-btn" @click="closeLightbox" title="Close">✕</button>
+    </div>
+    <img :src="lightboxSrc"
+      :style="{transform:`translate(${lbX}px, ${lbY}px) scale(${lbScale})`, cursor: lbScale>1 ? (lbDragging?'grabbing':'grab') : 'zoom-in', transition: lbDragging||lbPinching ? 'none' : 'transform .14s ease-out'}"
+      @click.stop
+      @dblclick.stop="lbToggleZoom"
+      @mousedown.prevent="onLbMouseDown"
+      draggable="false"/>
   </div>
 </transition>
 
@@ -1527,6 +1549,93 @@ createApp({
     const sidebarOpen = ref(false)
     const pendingImage= ref(null)
     const lightboxSrc = ref(null)
+    const lbScale     = ref(1)
+    const lbX         = ref(0)
+    const lbY         = ref(0)
+    const lbDragging  = ref(false)
+    const lbPinching  = ref(false)
+    let lbStartX = 0, lbStartY = 0, lbOrigX = 0, lbOrigY = 0
+    let lbPinchDist = 0, lbPinchScale = 1
+    let lbLastTap = 0, lbLastTapX = 0, lbLastTapY = 0
+    let lbMoved = false
+
+    function lbClamp(s){ return Math.max(1, Math.min(5, s)) }
+    function lbResetZoom(){ lbScale.value=1; lbX.value=0; lbY.value=0; lbDragging.value=false; lbPinching.value=false }
+    function lbZoomBy(delta){
+      const next = lbClamp(lbScale.value + delta)
+      lbScale.value = next
+      if(next === 1){ lbX.value = 0; lbY.value = 0 }
+    }
+    function lbToggleZoom(){
+      if(lbScale.value > 1){ lbResetZoom() }
+      else { lbScale.value = 2.5; lbX.value = 0; lbY.value = 0 }
+    }
+    function onLbBackdropClick(){
+      if(lbMoved){ lbMoved = false; return }
+      if(lbScale.value > 1){ lbResetZoom(); return }
+      closeLightbox()
+    }
+    function onLbWheel(e){
+      const delta = e.deltaY < 0 ? 0.35 : -0.35
+      lbZoomBy(delta)
+    }
+    function onLbMouseDown(e){
+      if(lbScale.value <= 1) return
+      lbDragging.value = true; lbMoved = false
+      lbStartX = e.clientX; lbStartY = e.clientY
+      lbOrigX = lbX.value; lbOrigY = lbY.value
+    }
+    function onLbMouseMove(e){
+      if(!lbDragging.value) return
+      const dx = e.clientX - lbStartX, dy = e.clientY - lbStartY
+      if(Math.hypot(dx, dy) > 4) lbMoved = true
+      lbX.value = lbOrigX + dx; lbY.value = lbOrigY + dy
+    }
+    function onLbMouseUp(){ lbDragging.value = false }
+    function _touchDist(t1, t2){ return Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY) }
+    function onLbTouchStart(e){
+      if(e.target.closest('.lightbox-bar')) return
+      if(e.touches.length === 2){
+        lbPinching.value = true; lbDragging.value = false
+        lbPinchDist = _touchDist(e.touches[0], e.touches[1])
+        lbPinchScale = lbScale.value
+        return
+      }
+      if(e.touches.length === 1){
+        const t = e.touches[0]
+        const now = Date.now()
+        if(now - lbLastTap < 300 && Math.hypot(t.clientX - lbLastTapX, t.clientY - lbLastTapY) < 30){
+          lbToggleZoom(); lbLastTap = 0; return
+        }
+        lbLastTap = now; lbLastTapX = t.clientX; lbLastTapY = t.clientY
+        if(lbScale.value > 1){
+          lbDragging.value = true; lbMoved = false
+          lbStartX = t.clientX; lbStartY = t.clientY
+          lbOrigX = lbX.value; lbOrigY = lbY.value
+        }
+      }
+    }
+    function onLbTouchMove(e){
+      if(e.touches.length === 2 && lbPinching.value){
+        const d = _touchDist(e.touches[0], e.touches[1])
+        if(lbPinchDist > 0){
+          const next = lbClamp(lbPinchScale * (d / lbPinchDist))
+          lbScale.value = next
+          if(next === 1){ lbX.value = 0; lbY.value = 0 }
+        }
+        return
+      }
+      if(e.touches.length === 1 && lbDragging.value && lbScale.value > 1){
+        const t = e.touches[0]
+        const dx = t.clientX - lbStartX, dy = t.clientY - lbStartY
+        if(Math.hypot(dx, dy) > 4) lbMoved = true
+        lbX.value = lbOrigX + dx; lbY.value = lbOrigY + dy
+      }
+    }
+    function onLbTouchEnd(e){
+      if(e.touches.length < 2) lbPinching.value = false
+      if(e.touches.length === 0) lbDragging.value = false
+    }
     const hasHistory  = ref(false)
     const replyingTo  = ref(null)    // message being replied to
     const quickEmoji  = ['👍','❤️','😂','😮','😢','🔥','🎉','👀']
@@ -2099,6 +2208,13 @@ createApp({
       }
     }
     const onKeyDown = (e) => {
+      if(lightboxSrc.value){
+        if(e.key==='Escape'){ closeLightbox(); return }
+        if(e.key==='+'||e.key==='='){ lbZoomBy(0.5); return }
+        if(e.key==='-'){ lbZoomBy(-0.5); return }
+        if(e.key==='0'){ lbResetZoom(); return }
+        return
+      }
       if(!showWB.value) return
       const tag = (e.target?.tagName || '').toLowerCase()
       if(tag==='input' || tag==='textarea') return
@@ -2764,11 +2880,13 @@ createApp({
     }
 
     function openLightbox(src){
+      lbResetZoom()
       if(!lightboxSrc.value) history.pushState({deeeptalk:'lightbox'}, '')
       lightboxSrc.value=src
     }
     function closeLightbox(){
       lightboxSrc.value=null
+      lbResetZoom()
       safeHistoryBack('lightbox')
     }
     function openInfoMsg(m){
@@ -2841,7 +2959,7 @@ createApp({
       screen.value='join'; messages.value=[];users.value=[];typers.value=[];draft.value='';errMsg.value='';
       sidebarOpen.value=false;pendingImage.value=null;hasHistory.value=false;replyingTo.value=null;editingMsg.value=null;
       activeMsgId.value=null;reactPickerMsg.value=null;viewScale=1;unreadCount.value=0;isAtBottom.value=true;updateTabTitle();
-      lightboxSrc.value=null;activeInfoMsg.value=null;showGamesHub.value=false;roomScores.value=[];
+      lightboxSrc.value=null;lbResetZoom();activeInfoMsg.value=null;showGamesHub.value=false;roomScores.value=[];
       const alqOv=document.getElementById('alq-overlay'); if(alqOv) alqOv.style.display='none'
       const tttOv=document.getElementById('ttt-overlay'); if(tttOv) tttOv.style.display='none'
       showWB.value=false;strokes=[];remoteCursors={};deselectImg();stopMinimapLoop();wbImgPanel.value=false
@@ -3185,6 +3303,9 @@ createApp({
       selImgRef,deleteSelImg,editSelNote,
       setTool,toggleWB,closeWB,openGame,wbUndo,wbClearConfirm,fitAll,goHome,jumpToUser,onMinimapClick,
       openLightbox,closeLightbox,openInfoMsg,closeInfoMsg,openGamesHub,closeGamesHub,
+      lbScale,lbX,lbY,lbDragging,lbPinching,lbResetZoom,lbZoomBy,lbToggleZoom,
+      onLbBackdropClick,onLbWheel,onLbMouseDown,onLbMouseMove,onLbMouseUp,
+      onLbTouchStart,onLbTouchMove,onLbTouchEnd,
       onMD,onMM,onMU,onML,onDblClick,onWheel,onTD,onTM,onTU,onTC,
       doJoin,doLeave,confirmLeave,showLeaveConfirm,doSend,onEnterKey,onInput,pickEmoji,isBigEmoji,onFileChange,
       reactMsg,startReply,scrollToMsg,insertImageToWB,_doInsertImage,hasOthersRead,getReadersList
