@@ -5,7 +5,8 @@ import requests
 from flask import abort, jsonify, request, send_from_directory
 
 from .config import BASE_DIR, GIPHY_API_KEY, PUBLIC_FILES, UPLOAD_DIR
-from .media import is_safe_upload_filename
+from .media import is_safe_upload_filename, save_uploaded_image
+from .state import get_member
 
 _GIF_CACHE = {}  # (query, limit) -> (expires_at, items)
 _GIF_CACHE_TTL = 600  # 10 minutes
@@ -99,6 +100,19 @@ def register_routes(app):
                 "items": [],
                 "error": "Could not load GIFs right now.",
             }), 502
+
+    @app.route("/api/upload", methods=["POST"])
+    def api_upload():
+        room = (request.form.get("room") or "").strip()
+        sid = (request.form.get("sid") or "").strip()
+        if not get_member(room, sid):
+            return jsonify({"error": "Join a room before uploading."}), 403
+        file_storage = request.files.get("file")
+        url, err = save_uploaded_image(file_storage)
+        if err:
+            status = 413 if "15 MB" in err else 400
+            return jsonify({"error": err}), status
+        return jsonify({"url": url})
 
     @app.route("/uploads/<path:filename>")
     def uploaded_file(filename):

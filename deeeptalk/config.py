@@ -8,6 +8,7 @@ GIPHY_API_KEY = os.environ.get("GIPHY_API_KEY", "").strip()
 SECRET_KEY = os.environ.get("SECRET_KEY") or os.urandom(24).hex()
 
 MAX_HTTP_BUFFER_SIZE = 10 * 1024 * 1024
+MAX_ORIGINAL_UPLOAD_BYTES = 15 * 1024 * 1024
 MAX_USERNAME_LEN = 24
 MAX_ROOM_LEN = 32
 MAX_MSG_LEN = 4000

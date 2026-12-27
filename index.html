@@ -244,6 +244,10 @@ html,body{
 .img-preview-size{font-size:11px;color:var(--muted)}
 .img-preview-cancel{width:24px;height:24px;border-radius:6px;border:none;background:transparent;color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:14px}
 .img-preview-cancel:hover{color:var(--danger)}
+.img-quality-toggle{display:flex;gap:3px;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:2px;flex-shrink:0}
+.iq-btn{border:none;background:transparent;color:var(--muted);font-family:'DM Sans',sans-serif;font-size:11px;font-weight:600;padding:4px 8px;border-radius:6px;cursor:pointer;transition:all .12s;white-space:nowrap}
+.iq-btn.active{background:rgba(108,143,255,.22);color:var(--accent)}
+.iq-btn:hover:not(.active){color:var(--text)}
 
 /* ═══════════════════════════════════════
    WHITEBOARD
@@ -787,7 +791,7 @@ svg.lines{position:absolute;top:0;left:0;pointer-events:none;z-index:1}
               <div v-else class="reply-quote-text">{{ m.replyTo.message }}</div>
             </div>
             <div class="img-bubble" @click="openLightbox(m.image)">
-              <img :src="m.image"/>
+              <img :src="m.image" loading="lazy"/>
               <div class="img-overlay">
                 <span>{{ m.ts }}</span>
                 <template v-if="m.username === username">
@@ -857,9 +861,17 @@ svg.lines{position:absolute;top:0;left:0;pointer-events:none;z-index:1}
 
     <div v-if="pendingImage" class="img-preview-wrap">
       <div class="img-preview">
-        <img :src="pendingImage.dataUrl"/>
-        <div style="flex:1;min-width:0"><div class="img-preview-name">{{ pendingImage.name }}</div><div class="img-preview-size">{{ pendingImage.size }}</div></div>
-        <button class="img-preview-cancel" @click="pendingImage=null">✕</button>
+        <img :src="pendingImage.previewUrl"/>
+        <div style="flex:1;min-width:0">
+          <div class="img-preview-name">{{ pendingImage.name }}</div>
+          <div class="img-preview-size">{{ pendingImageLabel }}</div>
+        </div>
+        <div class="img-quality-toggle">
+          <button type="button" class="iq-btn" :class="{active:imageQuality==='fast'}" @click="imageQuality='fast'" title="800px • Fastest">Fast</button>
+          <button type="button" class="iq-btn" :class="{active:imageQuality==='hd'}" @click="imageQuality='hd'" title="1920px • Crisp zoom">HD</button>
+          <button type="button" class="iq-btn" :class="{active:imageQuality==='original'}" @click="imageQuality='original'" title="Full untouched resolution (up to 15MB)">Original</button>
+        </div>
+        <button class="img-preview-cancel" @click="clearPendingImage">✕</button>
       </div>
     </div>
 
@@ -1548,6 +1560,7 @@ createApp({
     const cameraInput = ref(null)
     const sidebarOpen = ref(false)
     const pendingImage= ref(null)
+    const imageQuality= ref('fast') // 'fast' (default 800px) | 'hd' (1920px) | 'original' (HTTP upload)
     const lightboxSrc = ref(null)
     const lbScale     = ref(1)
     const lbX         = ref(0)
@@ -1736,6 +1749,13 @@ createApp({
     })
     const canJoin = computed(()=> form.value.username.trim()&&form.value.room.trim()&&screen.value==='join')
     const canSend = computed(()=> draft.value.trim()||pendingImage.value)
+    const pendingImageLabel = computed(()=>{
+      const p = pendingImage.value
+      if(!p) return ''
+      if(imageQuality.value === 'original') return `Original · ${p.origSize}`
+      if(imageQuality.value === 'hd') return `HD (1920px) · ~${p.hdSize}`
+      return `Fast (800px) · ~${p.fastSize}`
+    })
     const hasChatMessages = computed(()=> messages.value.some(m=>m.kind==='msg'||m.kind==='image'))
     const anyRemoteDrawing = computed(()=> Object.keys(wbDrawers.value).length > 0)
 
@@ -2752,14 +2772,16 @@ createApp({
           const optIdx = messages.value.findIndex(m => m.client_id === d.client_id)
           if(optIdx >= 0){
             const prev = messages.value[optIdx]
-            if(d.kind === 'image' && prev.image && prev.image.startsWith('data:') && d.image && !d.image.startsWith('data:')){
+            if(d.kind === 'image' && prev.image && (prev.image.startsWith('data:') || prev.image.startsWith('blob:')) && d.image && !d.image.startsWith('data:') && !d.image.startsWith('blob:')){
               // Preload uploaded URL before swapping so photo never flashes blank
-              const merged = { ...d, image: prev.image, pending: false }
+              const oldPreview = prev.image
+              const merged = { ...d, image: oldPreview, pending: false }
               messages.value[optIdx] = merged
               const pre = new Image()
               pre.onload = () => {
                 const idx = messages.value.findIndex(m => m.client_id === d.client_id)
                 if(idx >= 0) messages.value[idx] = { ...messages.value[idx], image: d.image }
+                if(oldPreview.startsWith('blob:')) URL.revokeObjectURL(oldPreview)
               }
               pre.src = d.image
             } else {
@@ -2999,8 +3021,12 @@ createApp({
         image: replyingTo.value.kind==='image' ? replyingTo.value.image : undefined
       } : null
       if(pendingImage.value){
-        const imgUrl = pendingImage.value.dataUrl
+        const pImg = pendingImage.value
+        const quality = imageQuality.value
         const cid = makeClientId()
+        const localPreview = quality === 'original'
+          ? (pImg.previewUrl || pImg.fastDataUrl)
+          : (quality === 'hd' ? pImg.hdDataUrl : pImg.fastDataUrl)
         messages.value.push({
           kind: 'image',
           id: cid,
@@ -3008,15 +3034,41 @@ createApp({
           pending: true,
           username: username.value,
           color: myColor.value,
-          image: imgUrl,
+          image: localPreview,
           ts: nowTimeLabel(),
           replyTo: reply,
           reactions: {},
           readBy: [username.value],
         })
         scrollDown()
-        socket.emit('send_image',{username:username.value,room:room.value,image:imgUrl,replyTo:reply,client_id:cid})
-        pendingImage.value=null; replyingTo.value=null
+        pendingImage.value = null
+        replyingTo.value = null
+
+        if(quality === 'original' && pImg.file){
+          // Upload raw original via HTTP multipart (no base64 bloat, no Socket.IO buffer cap)
+          const fd = new FormData()
+          fd.append('room', room.value)
+          fd.append('sid', mySid.value)
+          fd.append('file', pImg.file, pImg.name)
+          fetch('/api/upload', { method: 'POST', body: fd })
+            .then(async res => {
+              const data = await res.json().catch(()=>({}))
+              if(!res.ok || !data.url) throw new Error(data.error || 'Upload failed')
+              socket?.emit('send_image',{room:room.value,image:data.url,replyTo:reply,client_id:cid})
+            })
+            .catch(err => {
+              const idx = messages.value.findIndex(m => m.client_id === cid)
+              if(idx >= 0) messages.value.splice(idx, 1)
+              if(localPreview.startsWith('blob:')) URL.revokeObjectURL(localPreview)
+              showToast('⚠ ' + (err.message || 'Image upload failed'))
+            })
+        } else {
+          socket.emit('send_image',{room:room.value,image:localPreview,replyTo:reply,client_id:cid})
+          if(pImg.previewUrl && pImg.previewUrl.startsWith('blob:') && pImg.previewUrl !== localPreview){
+            URL.revokeObjectURL(pImg.previewUrl)
+          }
+        }
+
         if(draft.value.trim()){
           const tMsg = draft.value.trim()
           const tcid = makeClientId()
@@ -3206,19 +3258,52 @@ createApp({
       replyingTo.value = null
       showEmoji.value = false
     }
+    function _encodeResized(img, maxDim, quality){
+      let w=img.width, h=img.height
+      if(w>maxDim || h>maxDim){
+        if(w>h){ h=Math.round(h*maxDim/w); w=maxDim }
+        else { w=Math.round(w*maxDim/h); h=maxDim }
+      }
+      const cv=document.createElement('canvas'); cv.width=w; cv.height=h
+      cv.getContext('2d').drawImage(img,0,0,w,h)
+      return cv.toDataURL('image/jpeg', quality)
+    }
+    function _approxDataUrlBytes(durl){
+      const idx = durl.indexOf(',')
+      const b64Len = idx >= 0 ? durl.length - idx - 1 : durl.length
+      return Math.round(b64Len * 0.75)
+    }
+    function clearPendingImage(){
+      const p = pendingImage.value
+      if(p?.previewUrl && p.previewUrl.startsWith('blob:')) URL.revokeObjectURL(p.previewUrl)
+      pendingImage.value = null
+    }
     function handleImageFile(file){
       if(!file) return
       if(!file.type.startsWith('image/')){ showToast('⚠ Please select an image.'); return }
-      if(file.size>8*1024*1024){ showToast('⚠ Image max size is 8MB.'); return }
-      const r=new FileReader(); r.onload=ev=>{
-        const img=new Image(); img.onload=()=>{
-          const MAX=800;let w=img.width,h=img.height
-          if(w>MAX||h>MAX){if(w>h){h=Math.round(h*MAX/w);w=MAX}else{w=Math.round(w*MAX/h);h=MAX}}
-          const cv=document.createElement('canvas');cv.width=w;cv.height=h
-          cv.getContext('2d').drawImage(img,0,0,w,h)
-          pendingImage.value={dataUrl:cv.toDataURL('image/jpeg',.70),name:file.name||'pasted-image.jpg',size:formatSize(file.size)}
-        }; img.src=ev.target.result
-      }; r.readAsDataURL(file)
+      if(file.size>15*1024*1024){ showToast('⚠ Image max size is 15MB.'); return }
+      clearPendingImage()
+      const previewUrl = URL.createObjectURL(file)
+      const img = new Image()
+      img.onload = () => {
+        const fastDataUrl = _encodeResized(img, 800, 0.70)
+        const hdDataUrl = _encodeResized(img, 1920, 0.88)
+        pendingImage.value = {
+          file,
+          previewUrl,
+          fastDataUrl,
+          hdDataUrl,
+          name: file.name || 'pasted-image.jpg',
+          origSize: formatSize(file.size),
+          fastSize: formatSize(_approxDataUrlBytes(fastDataUrl)),
+          hdSize: formatSize(_approxDataUrlBytes(hdDataUrl)),
+        }
+      }
+      img.onerror = () => {
+        URL.revokeObjectURL(previewUrl)
+        showToast('⚠ Could not read that image.')
+      }
+      img.src = previewUrl
     }
     function onFileChange(e){
       handleImageFile(e.target.files[0]); e.target.value=''
@@ -3296,7 +3381,7 @@ createApp({
       hasChatMessages,anyRemoteDrawing,isGrouped,formatMessageHtml,onBubbleClick,
       username,room,mySid,myToken,users,messages,typers,
       draft,showEmoji,pickerTab,gifQ,gifResults,gifLoading,gifError,gifChips,openGifTab,selectGifChip,onGifSearchInput,sendGif,emojiQ,eCat,eCats,filteredEmoji,canJoin,canSend,
-      anchor,msgBox,chatInput,fileInput,cameraInput,sidebarOpen,pendingImage,lightboxSrc,hasHistory,
+      anchor,msgBox,chatInput,fileInput,cameraInput,sidebarOpen,pendingImage,imageQuality,pendingImageLabel,clearPendingImage,lightboxSrc,hasHistory,
       replyingTo,quickEmoji,allReactEmoji,reactPickerMsg,reactPickerPos,openReactPicker,
       showWB,wbImgPanel,roomImages,wbCanvas,wbWrap,cursorCanvas,minimapCanvas,
       wbTool,wbColor,wbSize,wbFill,wbPalette,wbDrawers,wbCoordsLabel,hexInput,onHexInput,

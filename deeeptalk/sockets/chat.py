@@ -22,7 +22,7 @@ from ..db import (
     save_message,
     toggle_message_reaction,
 )
-from ..media import delete_local_images, upload_image
+from ..media import delete_local_images, is_allowed_upload_url, upload_image
 from ..routes import is_allowed_gif_url
 from ..state import (
     games,
@@ -277,10 +277,12 @@ def register_chat_events(socketio):
         if not member:
             return
         raw_image = data.get("image")
-        if not isinstance(raw_image, str) or not raw_image.startswith("data:image/"):
+        if is_allowed_upload_url(raw_image):
+            uploaded_url = raw_image
+        elif isinstance(raw_image, str) and raw_image.startswith("data:image/"):
+            uploaded_url = upload_image(raw_image)
+        else:
             return
-
-        uploaded_url = upload_image(raw_image)
         msg = {
             "kind": "image",
             "id": f"{request.sid}_{uuid.uuid4().hex[:10]}",

@@ -4,7 +4,7 @@ import re
 import uuid
 import requests
 
-from .config import IMAGE_STORAGE, UPLOAD_DIR
+from .config import IMAGE_STORAGE, MAX_ORIGINAL_UPLOAD_BYTES, UPLOAD_DIR
 
 try:
     import cloudinary
@@ -29,6 +29,34 @@ def ensure_upload_dir():
 
 def is_safe_upload_filename(filename):
     return bool(filename and _SAFE_FILENAME_RE.match(filename))
+
+
+def is_allowed_upload_url(url):
+    return (
+        isinstance(url, str)
+        and url.startswith("/uploads/")
+        and is_safe_upload_filename(url[len("/uploads/"):])
+    )
+
+
+def save_uploaded_image(file_storage):
+    """Save a multipart uploaded original image straight to disk (no base64 bloat)."""
+    if not file_storage:
+        return None, "No file provided."
+    mime = (file_storage.mimetype or "").strip().lower()
+    if mime not in _EXT_MAP:
+        return None, "Unsupported image type. Use JPG, PNG, WebP, or GIF."
+    ensure_upload_dir()
+    raw = file_storage.read(MAX_ORIGINAL_UPLOAD_BYTES + 1)
+    if not raw:
+        return None, "Empty file."
+    if len(raw) > MAX_ORIGINAL_UPLOAD_BYTES:
+        return None, "Image exceeds 15 MB limit."
+    filename = f"{uuid.uuid4().hex}{_EXT_MAP[mime]}"
+    path = os.path.join(UPLOAD_DIR, filename)
+    with open(path, "wb") as f:
+        f.write(raw)
+    return f"/uploads/{filename}", None
 
 
 def save_image_locally(base64_str):
