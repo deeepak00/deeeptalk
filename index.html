@@ -603,6 +603,9 @@ svg.lines{position:absolute;top:0;left:0;pointer-events:none;z-index:1}
 .wb-live-dot{width:7px;height:7px;border-radius:50%;background:var(--online);display:inline-block;margin-left:2px;box-shadow:0 0 6px var(--online);animation:bannerpulse 1.2s infinite}
 .msg-group.grouped{margin-top:3px}
 .msg-group.grouped .msg-meta{display:none}
+.msg-foot{display:none;align-items:center;gap:4px;margin-top:2px;padding:0 4px;font-size:10.5px;color:var(--muted);font-family:'DM Mono',monospace}
+.msg-group.grouped .msg-foot{display:flex}
+.msg-group.own .msg-foot{justify-content:flex-end}
 .msg-group{animation:msgIn .14s ease-out}
 @keyframes msgIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
 .edited-tag{font-size:10px;color:var(--muted);margin-left:6px;font-style:italic;opacity:.85}
@@ -736,7 +739,7 @@ svg.lines{position:absolute;top:0;left:0;pointer-events:none;z-index:1}
         <p>No messages yet. Say hi or share the invite link to bring friends in!</p>
         <button class="invite-btn" style="margin:6px 0 0" @click="copyInviteLink">🔗 Copy Invite Link</button>
       </div>
-      <template v-for="(m,i) in messages" :key="m.id||i">
+      <template v-for="(m,i) in messages" :key="m.client_id||m.id||i">
         <div v-if="m.kind==='event'" class="ev-msg">
           <span class="ev-line"></span><span class="ev-tag">{{ m.text }} · {{ m.ts }}</span><span class="ev-line"></span>
         </div>
@@ -774,6 +777,12 @@ svg.lines{position:absolute;top:0;left:0;pointer-events:none;z-index:1}
               <img :src="m.image"/>
               <div class="img-overlay">{{ m.ts }}</div>
               <button v-if="showWB" class="wb-insert-btn" @click.stop="insertImageToWB(m.image)">🎨 Add to board</button>
+            </div>
+            <div v-if="m.username === username" class="msg-foot">
+              <span>{{ m.ts }}</span>
+              <span v-if="m.pending" class="checks" title="Sending…">◷</span>
+              <span v-else-if="hasOthersRead(m)" class="checks read" :title="'Seen by: ' + getReadersList(m)">✓✓</span>
+              <span v-else class="checks" title="Sent (Delivered to room)">✓✓</span>
             </div>
             <div v-if="m.reactions && Object.keys(m.reactions).length" class="reaction-row">
               <div v-for="(rusers,emoji) in m.reactions" :key="emoji"
@@ -816,6 +825,14 @@ svg.lines{position:absolute;top:0;left:0;pointer-events:none;z-index:1}
               <div v-else class="reply-quote-text">{{ m.replyTo.message }}</div>
             </div>
             <div class="bubble" :class="{'big-emoji':isBigEmoji(m.message)}" @click.stop="onBubbleClick($event, m.id)"><span v-html="formatMessageHtml(m.message)"></span><span v-if="m.edited" class="edited-tag">(edited)</span></div>
+            <div class="msg-foot">
+              <span>{{ m.ts }}</span>
+              <span v-if="m.username === username">
+                <span v-if="m.pending" class="checks" title="Sending…">◷</span>
+                <span v-else-if="hasOthersRead(m)" class="checks read" :title="'Seen by: ' + getReadersList(m)">✓✓</span>
+                <span v-else class="checks" title="Sent (Delivered to room)">✓✓</span>
+              </span>
+            </div>
             <div v-if="m.reactions && Object.keys(m.reactions).length" class="reaction-row">
               <div v-for="(rusers,emoji) in m.reactions" :key="emoji"
                 class="reaction-chip" :class="{mine:rusers.includes(username)}"
@@ -1419,6 +1436,7 @@ createApp({
       if(atBottom){
         unreadCount.value = 0
         updateTabTitle()
+        maybeEmitReadAll()
       }
     }
 
@@ -1427,6 +1445,7 @@ createApp({
       isAtBottom.value = true
       updateTabTitle()
       scrollDown()
+      maybeEmitReadAll()
     }
     const username    = ref('')
     const room        = ref('')
@@ -2351,8 +2370,20 @@ createApp({
     }
     window.addEventListener('resize',onResize)
 
+    function canSeeChat(){
+      if(screen.value!=='chat') return false
+      if(!document.hasFocus() || document.visibilityState !== 'visible') return false
+      if(showWB.value || showGamesHub.value) return false
+      const alq = document.getElementById('alq-overlay')
+      const ttt = document.getElementById('ttt-overlay')
+      if(alq && alq.style.display==='flex') return false
+      if(ttt && ttt.style.display==='flex') return false
+      if(!isAtBottom.value) return false
+      return true
+    }
+
     function maybeEmitReadAll(){
-      if(!socket || screen.value!=='chat' || !username.value) return
+      if(!socket || !username.value || !canSeeChat()) return
       const hasUnread = messages.value.some(m =>
         (m.kind==='msg' || m.kind==='image') &&
         m.username !== username.value &&
@@ -2446,11 +2477,24 @@ createApp({
       socket.on('user_joined',(d)=>{ users.value=d.users; messages.value.push({kind:'event',text:`${d.username} joined the room`,ts:d.ts}); scrollDown() })
       socket.on('user_left',(d)=>{ users.value=d.users; typers.value=typers.value.filter(t=>t.sid!==d.sid); delete wbDrawers.value[d.username]; delete remoteCursors[d.username]; messages.value.push({kind:'event',text:`${d.username} left the room`,ts:d.ts}); scrollDown() })
       socket.on('new_msg',(d)=>{
-        // Reconcile optimistic message in-place so sends feel 0ms instantaneous with zero duplicates
+        // Reconcile optimistic message in-place (stable client_id key = zero DOM remount / zero blink)
         if(d.client_id){
           const optIdx = messages.value.findIndex(m => m.client_id === d.client_id)
           if(optIdx >= 0){
-            messages.value[optIdx] = { ...d, pending: false }
+            const prev = messages.value[optIdx]
+            if(d.kind === 'image' && prev.image && prev.image.startsWith('data:') && d.image && !d.image.startsWith('data:')){
+              // Preload uploaded URL before swapping so photo never flashes blank
+              const merged = { ...d, image: prev.image, pending: false }
+              messages.value[optIdx] = merged
+              const pre = new Image()
+              pre.onload = () => {
+                const idx = messages.value.findIndex(m => m.client_id === d.client_id)
+                if(idx >= 0) messages.value[idx] = { ...messages.value[idx], image: d.image }
+              }
+              pre.src = d.image
+            } else {
+              messages.value[optIdx] = { ...d, pending: false }
+            }
             if(isAtBottom.value) scrollDown()
             return
           }
@@ -2466,7 +2510,7 @@ createApp({
           }
           playChime()
           updateTabTitle()
-          if(document.hasFocus()){
+          if(canSeeChat()){
             maybeEmitReadAll()
           }
         }
@@ -2572,6 +2616,7 @@ createApp({
     function closeWB(){
       showWB.value=false
       safeHistoryBack('wb')
+      nextTick(()=>maybeEmitReadAll())
     }
     function openGame(){
       history.pushState({deeeptalk:'game'}, '')
@@ -2582,6 +2627,7 @@ createApp({
       const ov=document.getElementById('alq-overlay')
       if(ov) ov.style.display='none'
       safeHistoryBack('game')
+      nextTick(()=>maybeEmitReadAll())
     }
     function openTTT(){
       history.pushState({deeeptalk:'ttt'}, '')
@@ -2592,6 +2638,7 @@ createApp({
       const ov=document.getElementById('ttt-overlay')
       if(ov) ov.style.display='none'
       safeHistoryBack('ttt')
+      nextTick(()=>maybeEmitReadAll())
     }
     window.__closeAlqGame = closeGame
     window.__closeTTTGame = closeTTT
@@ -2827,11 +2874,17 @@ createApp({
     }
 
     function onWindowFocus(){
-      unreadCount.value = 0
-      updateTabTitle()
-      maybeEmitReadAll()
+      if(canSeeChat()){
+        unreadCount.value = 0
+        updateTabTitle()
+        maybeEmitReadAll()
+      }
+    }
+    function onVisibilityChange(){
+      if(document.visibilityState === 'visible') onWindowFocus()
     }
     window.addEventListener('focus', onWindowFocus)
+    document.addEventListener('visibilitychange', onVisibilityChange)
 
     function hasOthersRead(m){
       if(!m.readBy) return false
@@ -2851,6 +2904,7 @@ createApp({
       window.removeEventListener('popstate',onPopState);
       window.removeEventListener('keydown',onKeyDown);
       window.removeEventListener('focus', onWindowFocus);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       stopMinimapLoop()
     })
 
