@@ -221,6 +221,22 @@ html,body{
 .egrid::-webkit-scrollbar{width:4px}.egrid::-webkit-scrollbar-thumb{background:var(--border);border-radius:99px}
 .emoji-btn{font-size:20px;padding:5px;border:none;background:transparent;border-radius:7px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background .1s,transform .1s}
 .emoji-btn:hover{background:var(--panel);transform:scale(1.2)}
+/* ── GIF TAB INSIDE PICKER ── */
+.picker-tabs{display:flex;gap:6px;margin-bottom:10px}
+.picker-tab{flex:1;padding:6px 10px;border:1px solid var(--border);border-radius:8px;background:transparent;color:var(--muted);font-family:'DM Sans',sans-serif;font-size:12.5px;font-weight:600;cursor:pointer;transition:all .14s}
+.picker-tab.active{background:rgba(108,143,255,.16);border-color:var(--accent);color:var(--accent)}
+.gif-chips{display:flex;gap:4px;overflow-x:auto;padding-bottom:6px;margin-bottom:6px}
+.gif-chips::-webkit-scrollbar{height:3px}.gif-chips::-webkit-scrollbar-thumb{background:var(--border);border-radius:99px}
+.gif-chip{flex-shrink:0;padding:4px 9px;border:1px solid var(--border);border-radius:99px;background:var(--panel);color:var(--muted);font-family:'DM Sans',sans-serif;font-size:11px;font-weight:500;cursor:pointer;white-space:nowrap;transition:all .12s}
+.gif-chip:hover,.gif-chip.active{border-color:var(--accent);color:var(--accent);background:rgba(108,143,255,.12)}
+.gif-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;max-height:220px;overflow-y:auto;padding-right:2px}
+.gif-grid::-webkit-scrollbar{width:4px}.gif-grid::-webkit-scrollbar-thumb{background:var(--border);border-radius:99px}
+.gif-item{border:1px solid var(--border);border-radius:9px;overflow:hidden;background:#0d0f14;cursor:pointer;aspect-ratio:4/3;padding:0;transition:transform .12s,border-color .12s}
+.gif-item:hover{transform:scale(1.03);border-color:var(--accent)}
+.gif-item img{width:100%;height:100%;object-fit:cover;display:block}
+.gif-status{font-size:12px;color:var(--muted);text-align:center;padding:24px 8px;line-height:1.5}
+.gif-attr{margin-top:6px;text-align:center;font-size:9.5px;color:var(--muted);opacity:.75;letter-spacing:.3px}
+@media(max-width:420px){.epicker{width:calc(100vw - 24px);right:12px}}
 .img-preview-wrap{padding:0 16px 8px;flex-shrink:0}
 .img-preview{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:8px 10px}
 .img-preview img{width:44px;height:44px;border-radius:7px;object-fit:cover;flex-shrink:0}
@@ -232,7 +248,7 @@ html,body{
 /* ═══════════════════════════════════════
    WHITEBOARD
 ═══════════════════════════════════════ */
-.wb-overlay{position:fixed;inset:0;z-index:500;display:flex;flex-direction:column;background:#111118}
+.wb-overlay{position:fixed;inset:0;z-index:500;display:flex;flex-direction:column;background:#111118;overscroll-behavior:none;touch-action:none}
 
 /* --- Toolbar --- */
 .wb-toolbar{height:54px;background:#1a1a2e;border-bottom:2px solid #2d2d4a;display:flex;align-items:center;gap:5px;padding:0 12px;flex-shrink:0;overflow-x:auto;overflow-y:hidden;user-select:none}
@@ -275,8 +291,8 @@ html,body{
 .pan-hint{font-size:11px;color:#3a3a5a;flex-shrink:0;white-space:nowrap}
 
 /* Canvas + image panel row */
-.wb-body{flex:1;display:flex;overflow:hidden;position:relative}
-.wb-canvas-wrap{flex:1;position:relative;overflow:hidden}
+.wb-body{flex:1;display:flex;overflow:hidden;position:relative;overscroll-behavior:none}
+.wb-canvas-wrap{flex:1;position:relative;overflow:hidden;touch-action:none;overscroll-behavior:none}
 
 /* ── Image sidebar panel ── */
 .wb-img-panel{
@@ -358,7 +374,7 @@ html,body{
   .wb-img-panel{width:140px}
   .wb-img-panel.collapsed{width:0}
 }
-.wb-canvas{display:block;position:absolute;inset:0}
+.wb-canvas{display:block;position:absolute;inset:0;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 
 /* Cursor variants — set by JS directly on canvas element */
 
@@ -721,7 +737,7 @@ svg.lines{position:absolute;top:0;left:0;pointer-events:none;z-index:1}
       <div class="topbar-right">
         <button class="mute-btn" @click="toggleMute" :title="soundMuted ? 'Unmute sounds' : 'Mute sounds'">{{ soundMuted ? '🔕' : '🔔' }}</button>
         <button class="mute-btn" @click="copyInviteLink" title="Copy invite link">🔗</button>
-        <button class="wb-toggle-btn" @click="showGamesHub=true">🎮 Games</button>
+        <button class="wb-toggle-btn" @click="openGamesHub">🎮 Games</button>
         <button class="wb-toggle-btn" :class="{active:showWB}" @click="toggleWB">
           🎨 Whiteboard<span v-if="anyRemoteDrawing" class="wb-live-dot" title="Someone is drawing"></span>
         </button>
@@ -761,14 +777,14 @@ svg.lines{position:absolute;top:0;left:0;pointer-events:none;z-index:1}
               <div style="width:1px;height:18px;background:var(--border);flex-shrink:0;margin:0 2px"></div>
               <button class="act-reply" @click.stop="startReply(m);activeMsgId=null">↩ Reply</button>
               <button v-if="m.username === username" class="act-del" @click.stop="deleteMsg(m);activeMsgId=null" title="Delete">🗑</button>
-              <button v-if="m.username === username" class="act-info" @click.stop="activeInfoMsg=m;activeMsgId=null" title="Message Info">!</button>
+              <button v-if="m.username === username" class="act-info" @click.stop="openInfoMsg(m);activeMsgId=null" title="Message Info">!</button>
             </div>
             <div v-if="m.replyTo" class="reply-quote" @click="scrollToMsg(m.replyTo.id)">
               <div class="reply-quote-user">↩ {{ m.replyTo.username }}</div>
               <div v-if="m.replyTo.kind==='image'"><img :src="m.replyTo.image" class="reply-quote-img"/></div>
               <div v-else class="reply-quote-text">{{ m.replyTo.message }}</div>
             </div>
-            <div class="img-bubble" @click="lightboxSrc=m.image">
+            <div class="img-bubble" @click="openLightbox(m.image)">
               <img :src="m.image"/>
               <div class="img-overlay">
                 <span>{{ m.ts }}</span>
@@ -805,7 +821,7 @@ svg.lines{position:absolute;top:0;left:0;pointer-events:none;z-index:1}
               <button class="act-reply" @click.stop="startReply(m);activeMsgId=null">↩ Reply</button>
               <button v-if="m.username === username" class="act-edit" @click.stop="startEdit(m);activeMsgId=null" title="Edit">✎</button>
               <button v-if="m.username === username" class="act-del" @click.stop="deleteMsg(m);activeMsgId=null" title="Delete">🗑</button>
-              <button v-if="m.username === username" class="act-info" @click.stop="activeInfoMsg=m;activeMsgId=null" title="Message Info">!</button>
+              <button v-if="m.username === username" class="act-info" @click.stop="openInfoMsg(m);activeMsgId=null" title="Message Info">!</button>
             </div>
             <div v-if="m.replyTo" class="reply-quote" @click="scrollToMsg(m.replyTo.id)">
               <div class="reply-quote-user">↩ {{ m.replyTo.username }}</div>
@@ -869,9 +885,30 @@ svg.lines{position:absolute;top:0;left:0;pointer-events:none;z-index:1}
     <div class="input-wrap" @click.stop>
       <transition name="fade">
         <div v-if="showEmoji" class="epicker" @click.stop>
-          <input class="esearch" v-model="emojiQ" placeholder="Search emoji…"/>
-          <div class="ecats"><button v-for="c in eCats" :key="c.n" class="ecat-btn" :class="{active:eCat===c.n}" @click="eCat=c.n">{{ c.i }}</button></div>
-          <div class="egrid"><button v-for="e in filteredEmoji" :key="e" class="emoji-btn" @click.stop="pickEmoji(e)">{{ e }}</button></div>
+          <div class="picker-tabs">
+            <button class="picker-tab" :class="{active:pickerTab==='emoji'}" @click="pickerTab='emoji'">😊 Emoji</button>
+            <button class="picker-tab" :class="{active:pickerTab==='gif'}" @click="openGifTab">GIFs</button>
+          </div>
+          <template v-if="pickerTab==='emoji'">
+            <input class="esearch" v-model="emojiQ" placeholder="Search emoji…"/>
+            <div class="ecats"><button v-for="c in eCats" :key="c.n" class="ecat-btn" :class="{active:eCat===c.n}" @click="eCat=c.n">{{ c.i }}</button></div>
+            <div class="egrid"><button v-for="e in filteredEmoji" :key="e" class="emoji-btn" @click.stop="pickEmoji(e)">{{ e }}</button></div>
+          </template>
+          <template v-else>
+            <input class="esearch" v-model="gifQ" @input="onGifSearchInput" placeholder="Search GIFs… (e.g. peach goma)"/>
+            <div class="gif-chips">
+              <button v-for="chip in gifChips" :key="chip.label" class="gif-chip" :class="{active:gifQ===chip.q}" @click="selectGifChip(chip.q)">{{ chip.label }}</button>
+            </div>
+            <div v-if="gifLoading" class="gif-status">Loading GIFs…</div>
+            <div v-else-if="gifError" class="gif-status">{{ gifError }}</div>
+            <div v-else-if="gifResults.length" class="gif-grid">
+              <button v-for="g in gifResults" :key="g.id||g.url" class="gif-item" @click.stop="sendGif(g)" :title="g.title">
+                <img :src="g.preview" :alt="g.title" loading="lazy"/>
+              </button>
+            </div>
+            <div v-else class="gif-status">No GIFs found. Try another search!</div>
+            <div class="gif-attr">Powered by GIPHY</div>
+          </template>
         </div>
       </transition>
       <div class="input-box">
@@ -951,6 +988,13 @@ svg.lines{position:absolute;top:0;left:0;pointer-events:none;z-index:1}
 
     <span class="pan-hint" style="margin-left:8px">🖐 Right-drag or pinch to pan</span>
 
+    <!-- Selected item quick actions (image / sticky note) -->
+    <template v-if="selImgRef">
+      <div class="wb-sep"></div>
+      <button v-if="selImgRef.tool==='note'" class="wb-btn" @click="editSelNote" title="Edit sticky note">✎ Edit</button>
+      <button class="wb-btn danger" @click="deleteSelImg" title="Delete selected item">🗑 Delete</button>
+    </template>
+
     <!-- Actions -->
     <div class="wb-actions">
       <button class="wb-btn" @click="cycleWbBg" :title="'Background: ' + wbBgMode">{{ wbBgMode==='dots' ? '⸬ Dots' : wbBgMode==='grid' ? '⊞ Grid' : '▢ Plain' }}</button>
@@ -983,7 +1027,8 @@ svg.lines{position:absolute;top:0;left:0;pointer-events:none;z-index:1}
         @wheel.prevent="onWheel"
         @touchstart.prevent="onTD"
         @touchmove.prevent="onTM"
-        @touchend.prevent="onTU">
+        @touchend.prevent="onTU"
+        @touchcancel.prevent="onTC">
       </canvas>
       <canvas ref="cursorCanvas" class="wb-cursor-layer"></canvas>
       <div class="wb-fit-btn">
@@ -1034,8 +1079,8 @@ svg.lines{position:absolute;top:0;left:0;pointer-events:none;z-index:1}
 
 <!-- Lightbox -->
 <transition name="lb">
-  <div v-if="lightboxSrc" class="lightbox" @click="lightboxSrc=null">
-    <span class="lightbox-close" @click.stop="lightboxSrc=null">✕</span>
+  <div v-if="lightboxSrc" class="lightbox" @click="closeLightbox">
+    <span class="lightbox-close" @click.stop="closeLightbox">✕</span>
     <img :src="lightboxSrc" @click.stop/>
   </div>
 </transition>
@@ -1064,11 +1109,11 @@ svg.lines{position:absolute;top:0;left:0;pointer-events:none;z-index:1}
 
 <!-- Message Info modal -->
 <transition name="lb">
-<div v-if="activeInfoMsg" class="confirm-overlay" @click.self="activeInfoMsg=null">
+<div v-if="activeInfoMsg" class="confirm-overlay" @click.self="closeInfoMsg">
   <div class="confirm-box" style="max-width:360px">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
       <span style="font-weight:600;font-size:15px;color:var(--text)">Message Info</span>
-      <button @click="activeInfoMsg=null" style="background:none;border:none;color:var(--muted);font-size:22px;cursor:pointer;line-height:1;padding:0">×</button>
+      <button @click="closeInfoMsg" style="background:none;border:none;color:var(--muted);font-size:22px;cursor:pointer;line-height:1;padding:0">×</button>
     </div>
     <div style="background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:12px;font-size:13.5px;max-height:150px;overflow-y:auto">
       <div style="font-size:11px;font-weight:600;margin-bottom:4px" :style="{color:activeInfoMsg.color}">{{ activeInfoMsg.username }}</div>
@@ -1098,11 +1143,11 @@ svg.lines{position:absolute;top:0;left:0;pointer-events:none;z-index:1}
 
 <!-- GAMES HUB MODAL -->
 <transition name="lb">
-<div v-if="showGamesHub" class="confirm-overlay" @click.self="showGamesHub=false">
+<div v-if="showGamesHub" class="confirm-overlay" @click.self="closeGamesHub">
   <div class="games-hub-box">
     <div style="display:flex;justify-content:space-between;align-items:center">
       <span style="font-size:17px;font-weight:700">🎮 Games Hub</span>
-      <button @click="showGamesHub=false" style="background:none;border:none;color:var(--muted);font-size:22px;cursor:pointer;line-height:1">×</button>
+      <button @click="closeGamesHub" style="background:none;border:none;color:var(--muted);font-size:22px;cursor:pointer;line-height:1">×</button>
     </div>
     <div class="hub-grid">
       <button class="hub-card" @click="showGamesHub=false;openGame()">
@@ -1188,8 +1233,29 @@ function applyStroke(ctx, s){
     case 'pen': case 'eraser':{
       const p=s.pts||[]
       if(!p.length) break
-      ctx.beginPath(); ctx.moveTo(p[0].x,p[0].y)
-      for(let i=1;i<p.length;i++) ctx.lineTo(p[i].x,p[i].y)
+      const lw=s.size||3
+      // Check if it's a single click/tap dot (all points within 0.5px)
+      const isDot = p.length===1 || p.every(pt => Math.hypot(pt.x-p[0].x, pt.y-p[0].y) < 0.5)
+      if(isDot){
+        ctx.fillStyle = s.tool==='eraser' ? '#000' : (s.color||'#fff')
+        ctx.beginPath()
+        ctx.arc(p[0].x, p[0].y, Math.max(0.5, lw/2), 0, Math.PI*2)
+        ctx.fill()
+        break
+      }
+      // Smooth quadratic Bezier curve through midpoints (silky ink feel)
+      ctx.beginPath()
+      ctx.moveTo(p[0].x, p[0].y)
+      if(p.length===2){
+        ctx.lineTo(p[1].x, p[1].y)
+      } else {
+        for(let i=1; i<p.length-1; i++){
+          const mx=(p[i].x+p[i+1].x)/2, my=(p[i].y+p[i+1].y)/2
+          ctx.quadraticCurveTo(p[i].x, p[i].y, mx, my)
+        }
+        const last=p[p.length-1]
+        ctx.lineTo(last.x, last.y)
+      }
       ctx.stroke(); break
     }
     case 'line':
@@ -1437,6 +1503,20 @@ createApp({
     const typers      = ref([])
     const draft       = ref('')
     const showEmoji   = ref(false)
+    const pickerTab   = ref('emoji')
+    const gifQ        = ref('')
+    const gifResults  = ref([])
+    const gifLoading  = ref(false)
+    const gifError    = ref('')
+    const gifChips    = [
+      { label: '🔥 Trending', q: '' },
+      { label: '🐱 Peach & Goma', q: 'peach and goma' },
+      { label: '❤️ Love', q: 'love cute' },
+      { label: '😂 Funny', q: 'funny meme' },
+      { label: '🤗 Hug', q: 'cute hug' },
+    ]
+    let gifSearchTimer = null
+    let gifLoadedOnce = false
     const emojiQ      = ref('')
     const eCat        = ref('Smileys')
     const anchor      = ref(null)
@@ -1626,7 +1706,23 @@ createApp({
       return 'crosshair'
     }
 
-    function setTool(t){ wbTool.value=t; updateCursor() }
+    function resetInteractionState(){
+      if(drawing){
+        drawing=false; snapshot=null; penPts=[]
+        socket?.emit('wb_segment',{room:room.value,username:username.value,drawing:false})
+        redrawAll()
+      }
+      if(panning) stopPan()
+      if(_selImg && selHandle) selHandle=null
+      twoFingerPan=false
+      touchWaitLift=false
+    }
+
+    function setTool(t){
+      resetInteractionState()
+      wbTool.value=t
+      updateCursor()
+    }
 
     function updateCursor(){
       const cv=wbCanvas.value; if(!cv) return
@@ -1980,8 +2076,8 @@ createApp({
         return
       }
       if(screen.value==='chat'){
-        if(lightboxSrc.value){ history.pushState({deeeptalk:'inroom'}, ''); lightboxSrc.value=null; return }
-        if(activeInfoMsg.value){ history.pushState({deeeptalk:'inroom'}, ''); activeInfoMsg.value=null; return }
+        if(lightboxSrc.value){ lightboxSrc.value=null; return }
+        if(activeInfoMsg.value){ activeInfoMsg.value=null; return }
         const tttOverlay = document.getElementById('ttt-overlay')
         if(tttOverlay && tttOverlay.style.display==='flex'){
           tttOverlay.style.display='none'; return
@@ -1992,6 +2088,11 @@ createApp({
         }
         if(showGamesHub.value){ showGamesHub.value=false; return }
         if(showWB.value){ showWB.value=false; return }
+        if(showLeaveConfirm.value){
+          showLeaveConfirm.value=false
+          history.pushState({deeeptalk:'inroom'}, '')
+          return
+        }
         // Back pressed on inroom state — re-push so next back also caught, show confirm
         history.pushState({deeeptalk:'inroom'}, '')
         showLeaveConfirm.value=true
@@ -2048,8 +2149,20 @@ createApp({
       deselectImg(); redrawAll()
     }
 
+    function editSelNote(){
+      if(!_selImg || _selImg.tool!=='note') return
+      const nextTxt = prompt('Edit sticky note:', _selImg.txt || '')
+      if(nextTxt !== null){
+        _selImg.txt = nextTxt.slice(0,500)
+        redrawAll()
+        socket?.emit('wb_note_edit',{room:room.value,id:_selImg.id,txt:_selImg.txt,color:_selImg.color})
+      }
+    }
+
     function placeStickyNote(sx, sy){
+      // Always switch back to pen after placing OR cancelling so user is never trapped in prompt loop
       const txt = prompt('Sticky note text:')
+      setTool('pen')
       if(!txt || !txt.trim()) return
       const noteColors = ['#fef08a','#bbf7d0','#bfdbfe','#fbcfe8','#fed7aa']
       const col = noteColors[strokes.filter(s=>s.tool==='note').length % noteColors.length]
@@ -2069,12 +2182,10 @@ createApp({
         panning=true; panStartX=x-panX; panStartY=y-panY
         wbCanvas.value.style.cursor='grabbing'; return
       }
-      if(wbTool.value==='text'){ placeText(x,y); return }
-      if(wbTool.value==='note'){ placeStickyNote(x,y); return }
 
       const w=s2w(x,y)
 
-      // If an image is currently selected — check its handles and delete button first
+      // Check selected image/note delete button and drag/resize handles BEFORE any creation tool
       if(_selImg){
         // Delete button hit?
         if(hitTestDeleteBtn(_selImg,w.x,w.y)){ deleteSelImg(); return }
@@ -2087,7 +2198,7 @@ createApp({
           wbCanvas.value.style.cursor=imgCursorForHandle(corner)
           return
         }
-        // Body drag — move the image
+        // Body drag — move the image/note
         if(hitTestImgBody(_selImg,w.x,w.y)){
           selHandle='move'
           imgDragWX=w.x; imgDragWY=w.y
@@ -2095,13 +2206,30 @@ createApp({
           wbCanvas.value.style.cursor='move'
           return
         }
-        // Clicked outside selected image — deselect, then draw normally
+        // Clicked outside selected item — deselect, then proceed
         deselectImg(); redrawAll()
       }
+
+      if(wbTool.value==='text'){ placeText(x,y); setTool('pen'); return }
+      if(wbTool.value==='note'){ placeStickyNote(x,y); return }
 
       // Default — start drawing (no image interception)
       drawing=true; shapeStart={x:w.x,y:w.y}; lastWX=w.x; lastWY=w.y
       penPts=[{x:w.x,y:w.y}]
+      if(wbTool.value==='pen'||wbTool.value==='eraser'){
+        // Draw initial dot immediately so single clicks/taps feel instant
+        const ctx=getCtx()
+        if(ctx){
+          ctx.save(); ctx.translate(panX,panY); ctx.scale(viewScale,viewScale)
+          ctx.fillStyle=wbTool.value==='eraser'?'#000':wbColor.value
+          ctx.globalCompositeOperation=wbTool.value==='eraser'?'destination-out':'source-over'
+          ctx.beginPath(); ctx.arc(w.x,w.y,Math.max(0.5,wbSize.value/2),0,Math.PI*2); ctx.fill()
+          ctx.restore()
+        }
+        socket?.emit('wb_segment',{room:room.value,username:username.value,drawing:true,
+          seg:{x1:w.x,y1:w.y,x2:w.x,y2:w.y,color:wbColor.value,size:wbSize.value,tool:wbTool.value}})
+        return
+      }
       if(['line','rect','circle','arrow'].includes(wbTool.value)){
         const ctx=getCtx()
         if(ctx) snapshot=ctx.getImageData(0,0,wbCanvas.value.width,wbCanvas.value.height)
@@ -2170,13 +2298,23 @@ createApp({
       const tool=wbTool.value
 
       if(tool==='pen'||tool==='eraser'){
+        if(Math.hypot(w.x-lastWX, w.y-lastWY) < 0.8) return
         ctx.save()
         ctx.translate(panX,panY)
         ctx.scale(viewScale,viewScale)
         ctx.strokeStyle=tool==='eraser'?'#111118':wbColor.value
         ctx.lineWidth=wbSize.value; ctx.lineCap='round'; ctx.lineJoin='round'
         ctx.globalCompositeOperation=tool==='eraser'?'destination-out':'source-over'
-        ctx.beginPath(); ctx.moveTo(lastWX,lastWY); ctx.lineTo(w.x,w.y); ctx.stroke()
+        ctx.beginPath()
+        if(penPts.length>=2){
+          const prev=penPts[penPts.length-2], cur=penPts[penPts.length-1]
+          const m1x=(prev.x+cur.x)/2, m1y=(prev.y+cur.y)/2
+          const m2x=(cur.x+w.x)/2, m2y=(cur.y+w.y)/2
+          ctx.moveTo(m1x,m1y); ctx.quadraticCurveTo(cur.x,cur.y,m2x,m2y)
+        } else {
+          ctx.moveTo(lastWX,lastWY); ctx.lineTo(w.x,w.y)
+        }
+        ctx.stroke()
         ctx.restore()
         penPts.push({x:w.x,y:w.y})
         socket?.emit('wb_segment',{room:room.value,username:username.value,
@@ -2238,23 +2376,34 @@ createApp({
 
     // ── Touch handlers ────────────────────────────────
     // 1 finger = draw (or pan if pan tool)
-    // 2 fingers = ALWAYS pan using midpoint tracking (correct approach)
+    // 2 fingers = ALWAYS pan using midpoint tracking; wait until ALL fingers lift before resuming draw
     let twoFingerPan = false
+    let touchWaitLift = false
     let tMidX = 0, tMidY = 0, tPanStartX = 0, tPanStartY = 0
 
     function tRect(){ return wbCanvas.value.getBoundingClientRect() }
     function tXY(touch){ const r=tRect(); return{x:touch.clientX-r.left, y:touch.clientY-r.top} }
     function tMid(e){ const r=tRect(),a=e.touches[0],b=e.touches[1]; return{x:(a.clientX+b.clientX)/2-r.left, y:(a.clientY+b.clientY)/2-r.top} }
 
+    function abortDrawForPan(){
+      if(drawing){
+        drawing=false; snapshot=null; penPts=[]
+        socket?.emit('wb_segment',{room:room.value,username:username.value,drawing:false})
+        redrawAll()
+      }
+      if(_selImg && selHandle) selHandle=null
+    }
+
     let lastTapTime=0, lastTapX=0, lastTapY=0
     function onTD(e){
       if(e.touches.length>=2){
-        if(drawing){ drawing=false; snapshot=null }
-        twoFingerPan=true
+        abortDrawForPan()
+        twoFingerPan=true; touchWaitLift=true
         const m=tMid(e); tMidX=m.x; tMidY=m.y; tPanStartX=panX; tPanStartY=panY
         if(wbCanvas.value) wbCanvas.value.style.cursor='grabbing'
         return
       }
+      if(touchWaitLift) return
       twoFingerPan=false
       // Detect double-tap (within 300ms and 30px)
       const now=Date.now()
@@ -2270,34 +2419,47 @@ createApp({
     function onTM(e){
       if(e.touches.length>=2){
         if(!twoFingerPan){
-          // Second finger joined mid-stroke — abort drawing, start pan
-          if(drawing){ drawing=false; snapshot=null }
-          twoFingerPan=true
+          abortDrawForPan()
+          twoFingerPan=true; touchWaitLift=true
           const m=tMid(e); tMidX=m.x; tMidY=m.y; tPanStartX=panX; tPanStartY=panY
           return
         }
-        // Midpoint pan — this is the correct formula
         const m=tMid(e)
         panX = tPanStartX + (m.x - tMidX)
         panY = tPanStartY + (m.y - tMidY)
         redrawAll(); drawCursors(); return
       }
-      if(twoFingerPan) return
+      // Stay locked after lifting 1 finger from a 2-finger pan until BOTH fingers lift
+      if(twoFingerPan || touchWaitLift) return
       const t=e.touches[0]
+      if(!t) return
       onMM({clientX:t.clientX, clientY:t.clientY})
     }
 
     function onTU(e){
-      if(e.touches.length<2 && twoFingerPan){
-        twoFingerPan=false; updateCursor(); return
+      // Always end panning when finger lifts (fixes stuck pan mode on mobile!)
+      if(panning && e.touches.length===0){
+        stopPan()
+      }
+      if(twoFingerPan || touchWaitLift){
+        if(e.touches.length===0){
+          twoFingerPan=false; touchWaitLift=false; updateCursor()
+        }
+        return
       }
       if(_selImg && selHandle){
         commitImgMove(); return
       }
-      if(!twoFingerPan && e.changedTouches.length){
+      if(e.changedTouches.length && drawing){
         const t=e.changedTouches[0], r=tRect()
         finishStroke({x:t.clientX-r.left, y:t.clientY-r.top})
       }
+    }
+
+    function onTC(){
+      // Phone cancelled the touch (palm, notification, edge swipe) — cleanly reset everything!
+      resetInteractionState()
+      updateCursor()
     }
 
     // Text
@@ -2394,12 +2556,11 @@ createApp({
         upgrade:false,
         timeout:20000,
         reconnection:true,
-        reconnectionAttempts:15,
+        reconnectionAttempts:Infinity,
         reconnectionDelay:1000,
         reconnectionDelayMax:5000
       })
       socket.on('connect',()=>{
-        isReconnecting.value=false
         socket.emit('join',{username:uname,room:rname,token:savedToken})
       })
       socket.on('connect_error',()=>{
@@ -2423,18 +2584,29 @@ createApp({
         mySid.value=d.sid            // unique identity — even if names collide
         myToken.value=d.token        // save secret token
         myColor.value=d.color || '#6c8fff'
+        if(typeof alqSt!=='undefined') alqSt.mySid = d.sid
+        if(typeof tttSt!=='undefined') tttSt.mySid = d.sid
+        const wasReconnecting = isReconnecting.value
+        isReconnecting.value=false
         localStorage.setItem(tokenKey(d.room, d.username), d.token) // persist it
         username.value=d.username
         room.value=d.room
         if(!historyLoaded){
           if(d.history?.length){ messages.value=d.history; hasHistory.value=true }
           historyLoaded=true
-        } else if(d.history?.length){
-          // Merge missed messages and updates without wiping local event banners
+        } else if(Array.isArray(d.history)){
+          // Sync missed messages, edits, reactions, read receipts, and deletions without wiping event pills
+          const histById = new Map(d.history.map(hm => [hm.id, hm]))
+          messages.value = messages.value.filter(m => {
+            if(m.kind==='event' || m.pending) return true
+            return histById.has(m.id)
+          })
           const byId = new Map(messages.value.filter(m=>m.id).map(m=>[m.id,m]))
           for(const hm of d.history){
             const existing = byId.get(hm.id)
             if(existing){
+              existing.message = hm.message
+              existing.edited = hm.edited
               existing.readBy = hm.readBy
               existing.reactions = hm.reactions
             } else {
@@ -2445,8 +2617,8 @@ createApp({
         if(screen.value!=='chat'){
           messages.value.push({kind:'event',text:`You joined #${d.room}`,ts:d.ts})
           screen.value='chat'
-        } else {
-          messages.value.push({kind:'event',text:`Connection restored`,ts:d.ts})
+        } else if(wasReconnecting){
+          showToast('🟢 Back online')
         }
         if(d.board?.length){
           strokes=d.board
@@ -2530,7 +2702,6 @@ createApp({
       socket.on('disconnect',()=>{
         if(screen.value==='chat'){
           isReconnecting.value=true
-          messages.value.push({kind:'event',text:'Disconnected from server. Reconnecting...',ts:''})
         }
       })
 
@@ -2545,7 +2716,12 @@ createApp({
         ctx.strokeStyle=tool==='eraser'?'#111118':color
         ctx.lineWidth=size; ctx.lineCap='round'; ctx.lineJoin='round'
         ctx.globalCompositeOperation=tool==='eraser'?'destination-out':'source-over'
-        ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke()
+        if(Math.hypot(x2-x1,y2-y1) < 0.5){
+          ctx.fillStyle=tool==='eraser'?'#000':color
+          ctx.beginPath(); ctx.arc(x1,y1,Math.max(0.5,size/2),0,Math.PI*2); ctx.fill()
+        } else {
+          ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke()
+        }
         ctx.restore()
       })
       socket.on('wb_stroke',(d)=>{ if(!d?.stroke) return; strokes.push(d.stroke); if(showWB.value) redrawAll() })
@@ -2587,6 +2763,30 @@ createApp({
       })
     }
 
+    function openLightbox(src){
+      if(!lightboxSrc.value) history.pushState({deeeptalk:'lightbox'}, '')
+      lightboxSrc.value=src
+    }
+    function closeLightbox(){
+      lightboxSrc.value=null
+      safeHistoryBack('lightbox')
+    }
+    function openInfoMsg(m){
+      if(!activeInfoMsg.value) history.pushState({deeeptalk:'info'}, '')
+      activeInfoMsg.value=m
+    }
+    function closeInfoMsg(){
+      activeInfoMsg.value=null
+      safeHistoryBack('info')
+    }
+    function openGamesHub(){
+      if(!showGamesHub.value) history.pushState({deeeptalk:'hub'}, '')
+      showGamesHub.value=true
+    }
+    function closeGamesHub(){
+      showGamesHub.value=false
+      safeHistoryBack('hub')
+    }
     function toggleWB(){
       if(!showWB.value){
         history.pushState({deeeptalk:'wb'}, '')
@@ -2601,7 +2801,8 @@ createApp({
       nextTick(()=>maybeEmitReadAll())
     }
     function openGame(){
-      history.pushState({deeeptalk:'game'}, '')
+      if(history.state?.deeeptalk==='hub') history.replaceState({deeeptalk:'game'}, '')
+      else history.pushState({deeeptalk:'game'}, '')
       document.getElementById('alq-overlay').style.display='flex'
       alqOpen(room.value, username.value, mySid.value, socket)
     }
@@ -2612,7 +2813,8 @@ createApp({
       nextTick(()=>maybeEmitReadAll())
     }
     function openTTT(){
-      history.pushState({deeeptalk:'ttt'}, '')
+      if(history.state?.deeeptalk==='hub') history.replaceState({deeeptalk:'ttt'}, '')
+      else history.pushState({deeeptalk:'ttt'}, '')
       document.getElementById('ttt-overlay').style.display='flex'
       tttOpen(room.value, username.value, mySid.value, socket)
     }
@@ -2815,6 +3017,77 @@ createApp({
     }
     function stopTyping(){ if(iAmTyping&&socket){iAmTyping=false;socket.emit('stop_typing',{username:username.value,room:room.value})} clearTimeout(typingTimer) }
     function pickEmoji(e){ draft.value+=e; nextTick(()=>chatInput.value?.focus()) }
+
+    async function fetchGifs(q=''){
+      gifLoading.value = true
+      gifError.value = ''
+      try {
+        const res = await fetch(`/api/gifs?q=${encodeURIComponent(q)}&limit=24`)
+        const data = await res.json()
+        if(data.enabled === false){
+          gifResults.value = []
+          gifError.value = 'GIFs are not enabled yet. Add GIPHY_API_KEY in server .env to activate!'
+          return
+        }
+        if(!res.ok){
+          gifResults.value = []
+          gifError.value = data.error || 'Could not load GIFs right now.'
+          return
+        }
+        gifResults.value = data.items || []
+        gifLoadedOnce = true
+      } catch(e){
+        gifResults.value = []
+        gifError.value = 'Network error while loading GIFs.'
+      } finally {
+        gifLoading.value = false
+      }
+    }
+
+    function openGifTab(){
+      pickerTab.value = 'gif'
+      if(!gifLoadedOnce && !gifLoading.value) fetchGifs(gifQ.value)
+    }
+
+    function selectGifChip(q){
+      gifQ.value = q
+      clearTimeout(gifSearchTimer)
+      fetchGifs(q)
+    }
+
+    function onGifSearchInput(){
+      clearTimeout(gifSearchTimer)
+      gifSearchTimer = setTimeout(()=>fetchGifs(gifQ.value), 350)
+    }
+
+    function sendGif(g){
+      if(!socket || !g?.url) return
+      const reply = replyingTo.value ? {
+        id: replyingTo.value.id,
+        username: replyingTo.value.username,
+        kind: replyingTo.value.kind,
+        message: replyingTo.value.message || '',
+        image: replyingTo.value.kind==='image' ? replyingTo.value.image : undefined
+      } : null
+      const cid = makeClientId()
+      messages.value.push({
+        kind: 'image',
+        id: cid,
+        client_id: cid,
+        pending: true,
+        username: username.value,
+        color: myColor.value,
+        image: g.url,
+        ts: nowTimeLabel(),
+        replyTo: reply,
+        reactions: {},
+        readBy: [username.value],
+      })
+      scrollDown()
+      socket.emit('send_gif', { room: room.value, url: g.url, replyTo: reply, client_id: cid })
+      replyingTo.value = null
+      showEmoji.value = false
+    }
     function handleImageFile(file){
       if(!file) return
       if(!file.type.startsWith('image/')){ showToast('⚠ Please select an image.'); return }
@@ -2867,6 +3140,10 @@ createApp({
     function onVisibilityChange(){
       if(document.visibilityState === 'visible') onWindowFocus()
     }
+    function onWindowBlur(){
+      if(showWB.value) resetInteractionState()
+    }
+    window.addEventListener('blur', onWindowBlur)
     window.addEventListener('focus', onWindowFocus)
     document.addEventListener('visibilitychange', onVisibilityChange)
 
@@ -2887,6 +3164,7 @@ createApp({
       window.removeEventListener('resize',onResize);
       window.removeEventListener('popstate',onPopState);
       window.removeEventListener('keydown',onKeyDown);
+      window.removeEventListener('blur', onWindowBlur);
       window.removeEventListener('focus', onWindowFocus);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       stopMinimapLoop()
@@ -2899,14 +3177,15 @@ createApp({
       showGamesHub,roomScores,openTTT,wbBgMode,cycleWbBg,wbExportPng,wbSendToChat,
       hasChatMessages,anyRemoteDrawing,isGrouped,formatMessageHtml,onBubbleClick,
       username,room,mySid,myToken,users,messages,typers,
-      draft,showEmoji,emojiQ,eCat,eCats,filteredEmoji,canJoin,canSend,
+      draft,showEmoji,pickerTab,gifQ,gifResults,gifLoading,gifError,gifChips,openGifTab,selectGifChip,onGifSearchInput,sendGif,emojiQ,eCat,eCats,filteredEmoji,canJoin,canSend,
       anchor,msgBox,chatInput,fileInput,cameraInput,sidebarOpen,pendingImage,lightboxSrc,hasHistory,
       replyingTo,quickEmoji,allReactEmoji,reactPickerMsg,reactPickerPos,openReactPicker,
       showWB,wbImgPanel,roomImages,wbCanvas,wbWrap,cursorCanvas,minimapCanvas,
       wbTool,wbColor,wbSize,wbFill,wbPalette,wbDrawers,wbCoordsLabel,hexInput,onHexInput,
-      selImgRef,deleteSelImg,
+      selImgRef,deleteSelImg,editSelNote,
       setTool,toggleWB,closeWB,openGame,wbUndo,wbClearConfirm,fitAll,goHome,jumpToUser,onMinimapClick,
-      onMD,onMM,onMU,onML,onDblClick,onWheel,onTD,onTM,onTU,
+      openLightbox,closeLightbox,openInfoMsg,closeInfoMsg,openGamesHub,closeGamesHub,
+      onMD,onMM,onMU,onML,onDblClick,onWheel,onTD,onTM,onTU,onTC,
       doJoin,doLeave,confirmLeave,showLeaveConfirm,doSend,onEnterKey,onInput,pickEmoji,isBigEmoji,onFileChange,
       reactMsg,startReply,scrollToMsg,insertImageToWB,_doInsertImage,hasOthersRead,getReadersList
     }

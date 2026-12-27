@@ -4,6 +4,7 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB_PATH = os.path.join(BASE_DIR, "chat.db")
 UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
 IMAGE_STORAGE = os.environ.get("IMAGE_STORAGE", "local").lower()  # "local" or "cloudinary"
+GIPHY_API_KEY = os.environ.get("GIPHY_API_KEY", "").strip()
 SECRET_KEY = os.environ.get("SECRET_KEY") or os.urandom(24).hex()
 
 MAX_HTTP_BUFFER_SIZE = 10 * 1024 * 1024
@@ -13,7 +14,7 @@ MAX_MSG_LEN = 4000
 MAX_HISTORY = 50
 MAX_STROKES = 300
 
-DISCONNECT_GRACE_SECONDS = 15
+DISCONNECT_GRACE_SECONDS = 30
 ROOM_CLEANUP_DELAY_SECONDS = 180
 TIMEZONE = "Asia/Kolkata"
 

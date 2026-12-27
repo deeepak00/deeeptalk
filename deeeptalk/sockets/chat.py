@@ -23,6 +23,7 @@ from ..db import (
     toggle_message_reaction,
 )
 from ..media import delete_local_images, upload_image
+from ..routes import is_allowed_gif_url
 from ..state import (
     games,
     get_member,
@@ -287,6 +288,38 @@ def register_chat_events(socketio):
             "username": member["username"],
             "sender_token": member.get("token", ""),
             "image": uploaded_url if uploaded_url else raw_image,
+            "color": member["color"],
+            "ts": now_ts(),
+            "replyTo": sanitize_reply(data.get("replyTo")),
+            "reactions": {},
+            "readBy": [member["username"]],
+            "created_at": time.time(),
+        }
+        save_message(room, msg)
+        out = {k: v for k, v in msg.items() if k != "created_at"}
+        client_id = data.get("client_id")
+        if isinstance(client_id, str) and client_id:
+            out["client_id"] = client_id[:64]
+        emit("new_msg", out, to=room)
+
+    @socketio.on("send_gif")
+    def on_gif(data):
+        if not isinstance(data, dict):
+            return
+        room = (data.get("room") or "").strip()
+        member = get_member(room, request.sid)
+        if not member:
+            return
+        gif_url = str(data.get("url") or "").strip()
+        if not is_allowed_gif_url(gif_url):
+            return
+        msg = {
+            "kind": "image",
+            "id": f"{request.sid}_{uuid.uuid4().hex[:10]}",
+            "sid": request.sid,
+            "username": member["username"],
+            "sender_token": member.get("token", ""),
+            "image": gif_url,
             "color": member["color"],
             "ts": now_ts(),
             "replyTo": sanitize_reply(data.get("replyTo")),
