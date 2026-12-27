@@ -117,9 +117,9 @@ html,body{
 .msg-group.own .msg-meta{flex-direction:row-reverse}
 .mavatar{width:26px;height:26px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#fff;flex-shrink:0}
 .muser{font-size:12.5px;font-weight:600}.mtime{font-size:11px;color:var(--muted);font-family:'DM Mono',monospace}
-.bubble{max-width:500px;padding:9px 13px;border-radius:14px;font-size:14.5px;line-height:1.5;word-break:break-word;white-space:pre-wrap;background:var(--panel);border:1px solid var(--border);border-top-left-radius:4px;user-select:none;-webkit-user-select:none;-moz-user-select:none}
+.bubble{max-width:600px;padding:9px 14px;border-radius:14px;font-size:15.5px;line-height:1.48;word-break:break-word;white-space:pre-wrap;background:var(--panel);border:1px solid var(--border);border-top-left-radius:4px;user-select:none;-webkit-user-select:none;-moz-user-select:none}
 .msg-group.own .bubble{background:var(--own-msg);border-color:rgba(108,143,255,.25);border-top-right-radius:4px;border-top-left-radius:14px}
-.bubble.big-emoji{background:transparent!important;border:none!important;font-size:32px;padding:2px 4px}
+.bubble.big-emoji{background:transparent!important;border:none!important;font-size:46px;line-height:1.15;padding:2px 4px}
 
 /* ── Reactions ── */
 .reaction-chip{display:flex;align-items:center;gap:3px;background:var(--panel);border:1.5px solid var(--border);border-radius:99px;padding:2px 8px 2px 6px;font-size:13px;cursor:pointer;transition:all .12s;user-select:none}
@@ -141,7 +141,7 @@ html,body{
 .msg-wrap:hover .msg-actions,.msg-wrap:focus-within .msg-actions,.msg-wrap.actions-open .msg-actions{opacity:1;pointer-events:all;transform:translateY(0)}
 .msg-more-btn{display:none;background:transparent;border:1px solid var(--border);color:var(--muted);border-radius:6px;padding:0 6px;height:18px;font-size:12px;line-height:1;cursor:pointer;align-items:center;justify-content:center;flex-shrink:0}
 @media(hover:none) and (pointer:coarse){.msg-more-btn{display:inline-flex}}
-.msg-wrap{position:relative;display:flex;flex-direction:column;max-width:500px}
+.msg-wrap{position:relative;display:flex;flex-direction:column;max-width:600px}
 .msg-group.own .msg-wrap{align-self:flex-end}
 .reaction-row{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px;padding:0 2px;max-width:100%}.msg-group.own .msg-actions{right:0;left:auto}
 .msg-group:not(.own) .msg-actions{left:0}
@@ -202,7 +202,7 @@ html,body{
 }
 .input-box{background:var(--input-bg);border:1.5px solid var(--border);border-radius:14px;display:flex;align-items:flex-end;gap:6px;padding:8px 8px 8px 14px;transition:border-color .2s}
 .input-box:focus-within{border-color:var(--accent)}
-.chat-input{flex:1;background:transparent;border:none;outline:none;font-family:'DM Sans',sans-serif;font-size:14.5px;color:var(--text);resize:none;max-height:120px;min-height:24px;line-height:1.6;padding:3px 0}
+.chat-input{flex:1;background:transparent;border:none;outline:none;font-family:'DM Sans',sans-serif;font-size:16px;color:var(--text);resize:none;max-height:120px;min-height:24px;line-height:1.5;padding:3px 0}
 .chat-input::placeholder{color:var(--muted)}
 .iactions{display:flex;gap:4px;align-items:flex-end;padding-bottom:2px}
 .icon-btn{width:34px;height:34px;border-radius:9px;border:none;background:transparent;color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:18px;transition:background .15s,color .15s}
@@ -211,15 +211,15 @@ html,body{
 .send-btn:hover:not(:disabled){opacity:.85;transform:scale(1.05)}.send-btn:disabled{opacity:.3;cursor:not-allowed}
 .footer-text{font-size:11px;color:var(--muted)}.footer-text span{color:var(--accent)}
 /* EMOJI */
-.epicker{position:absolute;bottom:62px;right:18px;background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:14px;width:310px;box-shadow:0 20px 60px rgba(0,0,0,.5);z-index:100}
+.epicker{position:absolute;bottom:62px;right:18px;background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:14px;width:332px;box-shadow:0 20px 60px rgba(0,0,0,.5);z-index:100}
 .esearch{width:100%;background:var(--input-bg);border:1px solid var(--border);border-radius:8px;padding:7px 10px;font-family:'DM Sans',sans-serif;font-size:13px;color:var(--text);outline:none;margin-bottom:8px}
 .esearch::placeholder{color:var(--muted)}
 .ecats{display:flex;gap:3px;flex-wrap:wrap;margin-bottom:8px}
 .ecat-btn{font-size:15px;padding:4px 6px;border:none;border-radius:7px;background:transparent;cursor:pointer;transition:background .15s}
 .ecat-btn:hover,.ecat-btn.active{background:var(--panel)}
-.egrid{display:grid;grid-template-columns:repeat(8,1fr);gap:2px;max-height:190px;overflow-y:auto}
+.egrid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;max-height:235px;overflow-y:auto}
 .egrid::-webkit-scrollbar{width:4px}.egrid::-webkit-scrollbar-thumb{background:var(--border);border-radius:99px}
-.emoji-btn{font-size:20px;padding:5px;border:none;background:transparent;border-radius:7px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background .1s,transform .1s}
+.emoji-btn{font-size:24px;padding:6px;border:none;background:transparent;border-radius:8px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background .1s,transform .1s}
 .emoji-btn:hover{background:var(--panel);transform:scale(1.2)}
 /* ── GIF TAB INSIDE PICKER ── */
 .picker-tabs{display:flex;gap:6px;margin-bottom:10px}
@@ -462,7 +462,7 @@ html,body{
   .topbar{padding:0 14px;gap:8px}
   .topbar-by{display:none}
   .msgs{padding:10px 10px 4px}
-  .bubble{max-width:85vw;font-size:14px}
+  .bubble{max-width:85vw;font-size:15px}
   .msg-wrap{max-width:85vw}
   .input-wrap{padding:8px 10px 0}
   /* Hide the tagline footer on mobile — wastes space */
