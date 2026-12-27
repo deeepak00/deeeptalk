@@ -22,7 +22,7 @@ from ..db import (
     save_message,
     toggle_message_reaction,
 )
-from ..media import upload_image
+from ..media import delete_local_images, upload_image
 from ..state import (
     games,
     get_member,
@@ -46,7 +46,8 @@ def register_chat_events(socketio):
             ttt_games.pop(room, None)
             scores.pop(room, None)
             try:
-                delete_room_data(room)
+                image_urls = delete_room_data(room)
+                delete_local_images(image_urls)
             except Exception as e:
                 print("DB cleanup failed:", e)
 
@@ -260,7 +261,11 @@ def register_chat_events(socketio):
             "created_at": time.time(),
         }
         save_message(room, msg)
-        emit("new_msg", {k: v for k, v in msg.items() if k != "created_at"}, to=room)
+        out = {k: v for k, v in msg.items() if k != "created_at"}
+        client_id = data.get("client_id")
+        if isinstance(client_id, str) and client_id:
+            out["client_id"] = client_id[:64]
+        emit("new_msg", out, to=room)
 
     @socketio.on("send_image")
     def on_image(data):
@@ -290,7 +295,11 @@ def register_chat_events(socketio):
             "created_at": time.time(),
         }
         save_message(room, msg)
-        emit("new_msg", {k: v for k, v in msg.items() if k != "created_at"}, to=room)
+        out = {k: v for k, v in msg.items() if k != "created_at"}
+        client_id = data.get("client_id")
+        if isinstance(client_id, str) and client_id:
+            out["client_id"] = client_id[:64]
+        emit("new_msg", out, to=room)
 
     @socketio.on("edit_msg")
     def on_edit_msg(data):
@@ -318,7 +327,10 @@ def register_chat_events(socketio):
         msg_id = str(data.get("msg_id") or "").strip()
         if not msg_id:
             return
-        if delete_message(room, msg_id, member["username"]):
+        deleted, img_url = delete_message(room, msg_id, member["username"])
+        if deleted:
+            if img_url:
+                delete_local_images([img_url])
             emit("msg_deleted", {"msg_id": msg_id}, to=room)
 
     @socketio.on("react_msg")

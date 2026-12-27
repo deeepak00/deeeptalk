@@ -2,6 +2,8 @@ import os
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB_PATH = os.path.join(BASE_DIR, "chat.db")
+UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
+IMAGE_STORAGE = os.environ.get("IMAGE_STORAGE", "local").lower()  # "local" or "cloudinary"
 SECRET_KEY = os.environ.get("SECRET_KEY") or os.urandom(24).hex()
 
 MAX_HTTP_BUFFER_SIZE = 10 * 1024 * 1024

@@ -1,4 +1,4 @@
-const CACHE = 'deeeptalk-v4'
+const CACHE = 'deeeptalk-v5'
 
 // Assets to cache on install
 const PRECACHE = [
@@ -8,7 +8,7 @@ const PRECACHE = [
   '/icon-512.png',
   'https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap',
   'https://cdn.socket.io/4.7.2/socket.io.min.js',
-  'https://unpkg.com/vue@3/dist/vue.global.prod.js'
+  'https://unpkg.com/vue@3.5.13/dist/vue.global.prod.js'
 ]
 
 const STATIC_PATHS = new Set(['/manifest.json', '/icon-192.png', '/icon-512.png'])

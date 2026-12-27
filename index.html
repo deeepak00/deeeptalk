@@ -22,7 +22,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
 <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
-<script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+<script src="https://unpkg.com/vue@3.5.13/dist/vue.global.prod.js"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -749,7 +749,8 @@ svg.lines{position:absolute;top:0;left:0;pointer-events:none;z-index:1}
             <span class="mtime">
               {{ m.ts }}
               <span v-if="m.username === username" class="msg-status">
-                <span v-if="hasOthersRead(m)" class="checks read" :title="'Seen by: ' + getReadersList(m)">✓✓</span>
+                <span v-if="m.pending" class="checks" title="Sending…">◷</span>
+                <span v-else-if="hasOthersRead(m)" class="checks read" :title="'Seen by: ' + getReadersList(m)">✓✓</span>
                 <span v-else class="checks" title="Sent (Delivered to room)">✓✓</span>
               </span>
             </span>
@@ -792,7 +793,8 @@ svg.lines{position:absolute;top:0;left:0;pointer-events:none;z-index:1}
             <span class="mtime">
               {{ m.ts }}
               <span v-if="m.username === username" class="msg-status">
-                <span v-if="hasOthersRead(m)" class="checks read" :title="'Seen by: ' + getReadersList(m)">✓✓</span>
+                <span v-if="m.pending" class="checks" title="Sending…">◷</span>
+                <span v-else-if="hasOthersRead(m)" class="checks read" :title="'Seen by: ' + getReadersList(m)">✓✓</span>
                 <span v-else class="checks" title="Sent (Delivered to room)">✓✓</span>
               </span>
             </span>
@@ -1430,6 +1432,7 @@ createApp({
     const room        = ref('')
     const mySid       = ref('')   // unique socket id for this session
     const myToken     = ref('')   // unique secret session token
+    const myColor     = ref('#6c8fff')
     const users       = ref([])
     const messages    = ref([])
     const typers      = ref([])
@@ -1947,7 +1950,36 @@ createApp({
         history.pushState({deeeptalk:'inroom'}, '')
       }
     })
+    let lastCursorEmit = 0
+    let suppressNextPop = false
+    let suppressPopTimer = null
+
+    function makeClientId(){
+      return `c_${Date.now().toString(36)}_${Math.random().toString(36).slice(2,9)}`
+    }
+    function nowTimeLabel(){
+      try {
+        return new Date().toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit', hour12:false, timeZone:'Asia/Kolkata' })
+      } catch(e){
+        const d=new Date()
+        return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`
+      }
+    }
+    function safeHistoryBack(expectedState){
+      if(history.state?.deeeptalk === expectedState){
+        suppressNextPop = true
+        clearTimeout(suppressPopTimer)
+        suppressPopTimer = setTimeout(()=>{ suppressNextPop = false }, 250)
+        history.back()
+      }
+    }
+
     const onPopState = () => {
+      if(suppressNextPop){
+        suppressNextPop = false
+        clearTimeout(suppressPopTimer)
+        return
+      }
       if(screen.value==='chat'){
         const tttOverlay = document.getElementById('ttt-overlay')
         if(tttOverlay && tttOverlay.style.display==='flex'){
@@ -2080,7 +2112,11 @@ createApp({
       const {x,y}=getEvXY(e)
       const w=s2w(x,y)
       wbCoordsLabel.value=`${Math.round(w.x)}, ${Math.round(w.y)}`
-      socket?.emit('wb_cursor',{room:room.value,username:username.value,wx:w.x,wy:w.y})
+      const nowMs=performance.now()
+      if(nowMs - lastCursorEmit >= 40){
+        lastCursorEmit = nowMs
+        socket?.emit('wb_cursor',{room:room.value,username:username.value,wx:w.x,wy:w.y})
+      }
 
       // ── Pan mode ─────────────────────────────────────
       if(panning){
@@ -2373,6 +2409,7 @@ createApp({
         typers.value=[]
         mySid.value=d.sid            // unique identity — even if names collide
         myToken.value=d.token        // save secret token
+        myColor.value=d.color || '#6c8fff'
         localStorage.setItem(tokenKey(d.room, d.username), d.token) // persist it
         username.value=d.username
         room.value=d.room
@@ -2409,6 +2446,15 @@ createApp({
       socket.on('user_joined',(d)=>{ users.value=d.users; messages.value.push({kind:'event',text:`${d.username} joined the room`,ts:d.ts}); scrollDown() })
       socket.on('user_left',(d)=>{ users.value=d.users; typers.value=typers.value.filter(t=>t.sid!==d.sid); delete wbDrawers.value[d.username]; delete remoteCursors[d.username]; messages.value.push({kind:'event',text:`${d.username} left the room`,ts:d.ts}); scrollDown() })
       socket.on('new_msg',(d)=>{
+        // Reconcile optimistic message in-place so sends feel 0ms instantaneous with zero duplicates
+        if(d.client_id){
+          const optIdx = messages.value.findIndex(m => m.client_id === d.client_id)
+          if(optIdx >= 0){
+            messages.value[optIdx] = { ...d, pending: false }
+            if(isAtBottom.value) scrollDown()
+            return
+          }
+        }
         messages.value.push(d)
         const fromOther = d.username !== username.value
         if(isAtBottom.value){
@@ -2525,7 +2571,7 @@ createApp({
     }
     function closeWB(){
       showWB.value=false
-      if(history.state?.deeeptalk==='wb') history.back()
+      safeHistoryBack('wb')
     }
     function openGame(){
       history.pushState({deeeptalk:'game'}, '')
@@ -2535,7 +2581,7 @@ createApp({
     function closeGame(){
       const ov=document.getElementById('alq-overlay')
       if(ov) ov.style.display='none'
-      if(history.state?.deeeptalk==='game') history.back()
+      safeHistoryBack('game')
     }
     function openTTT(){
       history.pushState({deeeptalk:'ttt'}, '')
@@ -2545,7 +2591,7 @@ createApp({
     function closeTTT(){
       const ov=document.getElementById('ttt-overlay')
       if(ov) ov.style.display='none'
-      if(history.state?.deeeptalk==='ttt') history.back()
+      safeHistoryBack('ttt')
     }
     window.__closeAlqGame = closeGame
     window.__closeTTTGame = closeTTT
@@ -2602,13 +2648,57 @@ createApp({
         image: replyingTo.value.kind==='image' ? replyingTo.value.image : undefined
       } : null
       if(pendingImage.value){
-        socket.emit('send_image',{username:username.value,room:room.value,image:pendingImage.value.dataUrl,replyTo:reply})
+        const imgUrl = pendingImage.value.dataUrl
+        const cid = makeClientId()
+        messages.value.push({
+          kind: 'image',
+          id: cid,
+          client_id: cid,
+          pending: true,
+          username: username.value,
+          color: myColor.value,
+          image: imgUrl,
+          ts: nowTimeLabel(),
+          replyTo: reply,
+          reactions: {},
+          readBy: [username.value],
+        })
+        scrollDown()
+        socket.emit('send_image',{username:username.value,room:room.value,image:imgUrl,replyTo:reply,client_id:cid})
         pendingImage.value=null; replyingTo.value=null
-        if(draft.value.trim()){socket.emit('send_msg',{username:username.value,room:room.value,message:draft.value.trim(),replyTo:null});draft.value='';stopTyping();nextTick(()=>{if(chatInput.value){chatInput.value.style.height='auto';chatInput.value.focus()}})}
+        if(draft.value.trim()){
+          const tMsg = draft.value.trim()
+          const tcid = makeClientId()
+          messages.value.push({
+            kind: 'msg', id: tcid, client_id: tcid, pending: true,
+            username: username.value, color: myColor.value, message: tMsg,
+            ts: nowTimeLabel(), replyTo: null, reactions: {}, readBy: [username.value], edited: false,
+          })
+          scrollDown()
+          socket.emit('send_msg',{username:username.value,room:room.value,message:tMsg,replyTo:null,client_id:tcid})
+          draft.value='';stopTyping()
+          nextTick(()=>{if(chatInput.value){chatInput.value.style.height='auto';chatInput.value.focus()}})
+        }
         return
       }
       const msg=draft.value.trim(); if(!msg) return
-      socket.emit('send_msg',{username:username.value,room:room.value,message:msg,replyTo:reply})
+      const cid = makeClientId()
+      messages.value.push({
+        kind: 'msg',
+        id: cid,
+        client_id: cid,
+        pending: true,
+        username: username.value,
+        color: myColor.value,
+        message: msg,
+        ts: nowTimeLabel(),
+        replyTo: reply,
+        reactions: {},
+        readBy: [username.value],
+        edited: false,
+      })
+      scrollDown()
+      socket.emit('send_msg',{username:username.value,room:room.value,message:msg,replyTo:reply,client_id:cid})
       draft.value=''; replyingTo.value=null; showEmoji.value=false; stopTyping()
       nextTick(()=>{
         if(chatInput.value){

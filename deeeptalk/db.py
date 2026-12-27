@@ -9,6 +9,9 @@ from .config import DB_PATH, MAX_HISTORY, MAX_STROKES
 def get_db_connection(db_path=None):
     conn = sqlite3.connect(db_path or DB_PATH, timeout=10)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA synchronous=NORMAL")
+    conn.execute("PRAGMA temp_store=MEMORY")
     return conn
 
 
@@ -184,9 +187,17 @@ def edit_message(room, msg_id, username, new_text, db_path=None):
 
 
 def delete_message(room, msg_id, username, db_path=None):
-    """Delete a message owned by username. Returns True if deleted."""
+    """Delete a message owned by username. Returns (deleted, image_url)."""
     with closing(get_db_connection(db_path)) as conn:
         cursor = conn.cursor()
+        cursor.execute(
+            "SELECT image FROM messages WHERE room = ? AND id = ? AND username = ?",
+            (room, msg_id, username),
+        )
+        row = cursor.fetchone()
+        if not row:
+            return False, None
+        img_url = row["image"]
         cursor.execute(
             "DELETE FROM messages WHERE room = ? AND id = ? AND username = ?",
             (room, msg_id, username),
@@ -194,7 +205,7 @@ def delete_message(room, msg_id, username, db_path=None):
         deleted = cursor.rowcount > 0
         if deleted:
             conn.commit()
-    return deleted
+    return deleted, img_url
 
 
 def mark_room_messages_read(room, username, db_path=None):
@@ -351,8 +362,15 @@ def undo_stroke(room, username, db_path=None):
 
 
 def delete_room_data(room, db_path=None):
+    """Delete room messages/strokes and return local image URLs so callers can unlink them."""
     with closing(get_db_connection(db_path)) as conn:
         cursor = conn.cursor()
+        cursor.execute(
+            "SELECT image FROM messages WHERE room = ? AND image LIKE '/uploads/%'",
+            (room,),
+        )
+        image_urls = [r["image"] for r in cursor.fetchall()]
         cursor.execute("DELETE FROM messages WHERE room = ?", (room,))
         cursor.execute("DELETE FROM strokes WHERE room = ?", (room,))
         conn.commit()
+    return image_urls
